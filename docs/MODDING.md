@@ -4,7 +4,7 @@
 
 RcCarsRe (the rebuilt RC Cars exe) can load mods: files that replace the game's own files without touching the game's
 folders. The original game has no mod support; this is a modern feature of the rebuild, switched by
-`RcCarsRe.ini [Modern] Mods=1` (the default). With `Mods=0`, or without a `mods` folder, the game reads exactly the
+`RcCarsRe.ini [Mods] Mods=1` (the default). With `Mods=0`, or without a `mods` folder, the game reads exactly the
 files the original reads.
 
 ## Where mods go
@@ -126,22 +126,22 @@ The load order is a list whose **top is the most important mod**: if two mods ha
 formats), the file of the mod nearer the top is used. Inside one mod, the file with the requested extension wins over
 its other formats.
 
-1. `[Modern] ModOrder=A,B,C` (optional): these mods are on top, in this order: `A` wins over `B`, `B` over `C`.
+1. `[Mods] ModOrder=A,B,C` (optional): these mods are on top, in this order: `A` wins over `B`, `B` over `C`.
    (Changed 2026-11-15: before, a later name won.)
 2. The mods ModOrder does not name come below them, sorted by name (not case sensitive; the first by name wins among
    them). A folder and a zip of the same name: the folder comes first.
-3. `[Modern] ModsDisabled=A,B` (optional): these mods are not loaded. `A` names the folder and the zip named A,
+3. `[Mods] ModsDisabled=A,B` (optional): these mods are not loaded. `A` names the folder and the zip named A,
    `A.zip` only the zip, `A\` only the folder (the same forms work in ModOrder).
 4. A mod of the same name in both mods folders (next to the exe and in the game folder) is taken once, the one next
    to the exe.
 
 ## The Mods screen
 
-With `[Modern] ModsMenu=1` (the default) the main menu's "Demo play" item (the demo race is not rebuilt yet) is
+With `[Mods] ModsMenu=1` (the default) the main menu's "Demo play" item (the demo race is not rebuilt yet) is
 **Mods** (Modok / Моды / Mody in the game's language). The screen lists every mod found, loaded or not, in the load
 order (the top wins), with its number of files, how many of the game's files it replaces and a red `!` when some of
 its files cannot be decoded (the details of the chosen mod are shown under the list; the reasons are in
-`game_dbg.log`). On the first row, **Mods** switches the whole mod support (`[Modern] Mods`).
+`game_dbg.log`). On the first row, **Mods** switches the whole mod support (`[Mods] Mods`).
 
 - Up / Down (or the mouse) choose a mod, PgUp / PgDn scroll a page; Left / Right, Enter or Space (the pad's A)
   switch it on or off;
@@ -155,6 +155,31 @@ its files cannot be decoded (the details of the chosen mod are shown under the l
   **Main menu** (or Esc / the pad's B) drops the changes.
 
 The screen writes only `RcCarsRe.ini`, never the mods folders or the game's folders.
+
+### A mod's version (`mod.ini`)
+
+A mod can give its name, its author and its version in a `mod.ini` at its top (next to its `Sound\`, `Textures\` ...
+folders), saved as UTF-8:
+
+```ini
+[Mod]
+Name=My mod
+Author=Someone
+Version=1.0.0
+```
+
+All three are optional. `Name` (at most 63 bytes) is the mod's name on the Mods screen and in the network check;
+without it the folder's or the archive's name is used (`ModOrder` / `ModsDisabled` in `RcCarsRe.ini` always name
+the folders and archives). `Author` (at most 63 bytes) is shown next to the version. `Version` is free text (at most
+23 characters); raise it with every release of the mod. A letter the game's font lacks (the English fonts have no
+accented letters) is shown without its accent. `mod.ini` is not a game file: it replaces nothing and is not counted.
+The Mods screen shows the chosen mod's version and author under its details ("Version: not given" without one).
+
+In a network game the host sends the names and versions of its loaded mods that have a version. A client whose mod
+of that name has another version, no version, or is not loaded gets a warning in the lobby's chat and in a message
+box, and
+**Ready** is refused until the mod is updated (a client that was ready when the host's versions changed becomes not
+ready). Mods without a version, and mods the host does not have, are not compared.
 
 ### What Apply reloads at once (no restart)
 

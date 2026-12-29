@@ -1,0 +1,9 @@
+pl_mpeg (Dominic Szablewski): MPEG-1 video decoder, MP2 audio decoder, MPEG-PS demuxer; one header, unmodified.
+Source: https://raw.githubusercontent.com/phoboslab/pl_mpeg/c871f2be022ece7ef4f64230b4fb8e1fb9eb6023/pl_mpeg.h
+        (github.com/phoboslab/pl_mpeg, commit c871f2be022ece7ef4f64230b4fb8e1fb9eb6023, 2025-12-30, "Fix corrupt slice
+        check; close #64"; the repository has no releases / tags)
+SHA-256 pl_mpeg.h: 3a8cb30c83c2a1147719c30fe0c8b93da2987aa43140077c575b39aaa75fc2c9
+Licence: MIT (SPDX-License-Identifier: MIT in the header; the repository has no separate LICENSE file).
+Use: the intro video (Tracks\Intro.dat: an MPEG-1 program stream, 640 x 480, 25 fps, MPEG audio stream 0xc0) in the
+SDL3 / Linux builds instead of DirectShow (src\game\intro_sdl.c); _re\research\reimpl\linux.md 10.
+Downloaded 2026-11-17 with the user's approval.

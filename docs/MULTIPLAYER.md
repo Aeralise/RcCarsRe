@@ -85,10 +85,10 @@ up show "<profile> N" as their name unless PlayerName is set. Instance 1 hosts, 
 
 ## Names
 
-- `[Modern] PlayerName=` - the name shown for you in races, results, tables and network games (at most 10
+- `[General] PlayerName=` - the name shown for you in races, results, tables and network games (at most 10
   letters; empty = your profile's name). `PlayerName2=` is the split screen's player 2. These are display names
   only: they are never written into a profile, RCCars.crs or a ghost file.
-- `[Modern] NetSessionName=` - the name of a game you host (empty = the Create game page's name).
+- `[Network] NetSessionName=` - the name of a game you host (empty = the Create game page's name).
 
 ## Chat
 
@@ -140,7 +140,7 @@ With `NetChatLog=1` (default) the host writes every chat line, command, vote, jo
 session's start / end with its time to `Logs\chat_<date>.log` (`chat_<date>_inst<N>.log`). It holds player names and
 short ids, never addresses. Clients write no chat log.
 
-## RcCarsRe.ini keys ([Modern])
+## RcCarsRe.ini keys ([Network]; PlayerName: [General]; NetDiscord*: [Discord])
 
 | Key | Default | |
 |---|---|---|

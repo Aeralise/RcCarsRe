@@ -1,0 +1,11 @@
+stb single-file libraries by Sean Barrett and contributors, unmodified, from github.com/nothings/stb at commit
+9600522de53973336fa033a289858a4354cbb04c (2026-11-12, "stb_textedit: bump version number properly"):
+  stb_image.h        v2.32  SHA-256 deb4f18c9ca21b751a1323019031c94c0bf5ca1d2929ef5913cc56f00aab6e91
+  stb_image_write.h  v1.18  SHA-256 a8e7f77f0ccfdc9bac09a71268b131931ff81aafca82c393aeb6aaba10d9e7ca
+  stb_truetype.h     v1.28  SHA-256 428cfe93520f2aed5e413a220b0db5bba5b17e2ebe5a64e4a8efa9eeeb67ec5f
+  LICENSE                   SHA-256 eb36e45c704dd0b59730115523e089b051852625b4db0a6fe76c991900af20e7
+Source: https://raw.githubusercontent.com/nothings/stb/9600522de53973336fa033a289858a4354cbb04c/<file>
+Licence: public domain (Unlicense) or MIT, at the user's choice (LICENSE).
+Use: the Linux build's mod images and screenshots (stb_image / stb_image_write instead of WIC, src\modern\modimg.c,
+devmode.c) and HdFont's glyphs (stb_truetype instead of GDI, src\modern\hdfont.c); _re\research\reimpl\linux.md 9.
+Downloaded 2026-11-17 with the user's approval. (third_party\stb holds the older stb_vorbis.c on its own.)

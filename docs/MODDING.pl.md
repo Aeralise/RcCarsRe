@@ -4,7 +4,7 @@
 
 RcCarsRe (odbudowany plik exe RC Cars) potrafi wczytywać mody: pliki, które zastępują własne pliki gry bez
 naruszania jej folderów. Oryginalna gra nie obsługuje modów; to nowoczesna funkcja odbudowy, włączana przez
-`RcCarsRe.ini [Modern] Mods=1` (domyślnie). Przy `Mods=0` albo bez folderu `mods` gra czyta dokładnie te same pliki
+`RcCarsRe.ini [Mods] Mods=1` (domyślnie). Przy `Mods=0` albo bez folderu `mods` gra czyta dokładnie te same pliki
 co oryginał.
 
 ## Gdzie umieszczać mody
@@ -130,21 +130,21 @@ Kolejność wczytywania to lista, której **góra to najważniejszy mod**: jeśl
 jego formacie), używany jest plik modu wyżej na liście. W obrębie jednego modu plik z żądanym rozszerzeniem wygrywa z
 jego innymi formatami.
 
-1. `[Modern] ModOrder=A,B,C` (opcjonalnie): te mody są na górze w tej kolejności: `A` wygrywa z `B`, `B` z `C`.
+1. `[Mods] ModOrder=A,B,C` (opcjonalnie): te mody są na górze w tej kolejności: `A` wygrywa z `B`, `B` z `C`.
    (Zmiana 2026-11-15: wcześniej wygrywała późniejsza nazwa.)
 2. Mody, których ModOrder nie wymienia, są niżej, posortowane według nazwy (bez rozróżniania wielkości liter; wśród
    nich wygrywa pierwszy według nazwy). Folder i zip o tej samej nazwie: folder jest pierwszy.
-3. `[Modern] ModsDisabled=A,B` (opcjonalnie): te mody nie są wczytywane. `A` oznacza folder i zip o nazwie A, `A.zip`
+3. `[Mods] ModsDisabled=A,B` (opcjonalnie): te mody nie są wczytywane. `A` oznacza folder i zip o nazwie A, `A.zip`
    tylko zip, `A\` tylko folder (te same formy działają w ModOrder).
 4. Mod o tej samej nazwie w obu folderach mods (obok exe i w folderze gry) jest brany raz — ten obok exe.
 
 ## Ekran Mods
 
-Przy `[Modern] ModsMenu=1` (domyślnie) zamiast pozycji menu głównego „Demo play” (wyścig demo nie jest jeszcze
+Przy `[Mods] ModsMenu=1` (domyślnie) zamiast pozycji menu głównego „Demo play” (wyścig demo nie jest jeszcze
 odbudowany) jest **Mods** (Modok / Моды / Mody w języku gry). Ekran pokazuje wszystkie znalezione mody, wczytane i
 nie, w kolejności wczytywania (górny wygrywa), z liczbą plików, liczbą zastępowanych plików gry i czerwonym `!`, gdy
 któregoś pliku nie da się zdekodować (szczegóły wybranego modu są pod listą, przyczyny w `game_dbg.log`). W pierwszym
-wierszu **Mods** włącza i wyłącza całą obsługę modów (`[Modern] Mods`).
+wierszu **Mods** włącza i wyłącza całą obsługę modów (`[Mods] Mods`).
 
 - Góra / dół (albo mysz) wybierają mod, PgUp / PgDn przewijają stronę; lewo / prawo, Enter albo spacja (przycisk A
   pada) włączają lub wyłączają go;

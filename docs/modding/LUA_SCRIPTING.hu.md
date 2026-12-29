@@ -11,7 +11,8 @@ játék fájljait, egy kivétellel: egy játékmód szkriptje (6. fejezet, API 1
 szabályait (egyelőre egyjátékos módban).
 
 A nyelv a [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, MIT-licenc, lásd
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ez a leírás az API **1.22**-es verziójáé.
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ez a leírás az API **1.27**-es verziójáé (`RcCarsRe.exe`). A 0.4.0-s exe
+csak Direct3D 11-es, VR (OpenXR) és Vulkan nélkül: a lenti VR-megjegyzések csak a VR-t tartalmazó buildekre vonatkoznak.
 
 ## 1. Áttekintés
 
@@ -43,7 +44,7 @@ mods\
 
 ## 3. Bekapcsolás
 
-A `RcCarsRe.ini` fájlban (a `RcCarsRe.exe` mellett), a `[Modern]` szakaszban:
+A `RcCarsRe.ini` fájlban (a `RcCarsRe.exe` mellett), a `[Mods]` szakaszban:
 
 | Kulcs | Értékek | Alapérték | Jelentés |
 |---|---|---|---|
@@ -54,7 +55,7 @@ A `RcCarsRe.ini` fájlban (a `RcCarsRe.exe` mellett), a `[Modern]` szakaszban:
 A Modok képernyő (főmenü, „Modok”) kapcsolja be és ki a modokat. Az **Alkalmaz** azonnal újratölt minden
 szkriptet: a régi állapotok bezárulnak, és az új modkészlet töltődik be.
 
-A kontroller függvényei a saját kontrollerbeállításaidat is követik ugyanebben a szakaszban: `Rumble` (0 = nincs
+A kontroller függvényei a saját kontrollerbeállításaidat is követik a `[Controls]` szakaszban: `Rumble` (0 = nincs
 rezgés), `LightBar` (`off` = a fénysáv soha nem változik) és `AdaptiveTriggers` (0 = nincs ravaszhatás). Egy
 szkript nem kapcsolhatja be azt, amit te kikapcsoltál.
 
@@ -79,6 +80,7 @@ Ezeket globális függvényként kell megadni. Mind elhagyható.
 | `onBoost(car, on)` | (1.1) egy autó boostere bekapcsolt (`true`) vagy leállt (`false`) |
 | `onJump(car)` | (1.1) egy versenyző autó 0,25 másodperce a levegőben van (a kis zökkenők nem számítanak) |
 | `onLand(car, airTime)` | (1.1) az autó újra a földön van; `airTime` = a levegőben töltött másodpercek |
+| `onLanding(car, info)` | (1.25) egy játékos autója (ezen a gépen az 1. / 2. játékosé) legalább 0,3 s levegőben töltött idő után egy kerékkel földet ért, minden módban; `info` = `{airTime, pitch, roll, yaw, upDot}`: a levegőben töltött idő másodpercben, az alatt megtett fordulatok úgy, mint az `rc.car(i).trick`-ben, és `upDot` = az autó felfelé tengelye · a világ felfelé iránya a földetéréskor (1 = a kerekein, 0 = az oldalán, -1 = a tetején), a landolás minőségéhez. Visszahelyezés, felállítás vagy a borulás utáni visszabillenés ezen esemény nélkül zárja le a levegőben töltött időt |
 | `onOvertake(car, otherCar, newPlace)` | (1.1) a `car` elvette a `newPlace` helyet az `otherCar` autótól (verseny közben képkockánként egyszer vizsgálva) |
 | `onCollision(car1, car2, strength, kind)` | (1.1) érintkezés: `kind` = `"car"` (két versenyző; `strength` = a közeledési sebesség km/h-ban) vagy `"roadcar"` (versenyző egy úton közlekedő autóval; a `car2` `nil`, a `strength` a versenyző sebessége km/h-ban). Páronként egy hívás, amíg az érintkezés tart (0,5 s érintkezés nélkül újra) |
 | `onDogAttack(car)` | (1.1) egy kutya támadásba kezd a `car` ellen: megáll és ugat rá (a játék kutyái nem harapnak; egy kutya elütése „Great hit!”, lásd `onHit`) |
@@ -96,11 +98,11 @@ A `car` az autó sorszáma, 1 .. `rc.race().cars`. A `results` helyezési sorren
 
 | Függvény | Visszaad |
 |---|---|
-| `rc.version` | az API verziója (`"1.22"`) |
+| `rc.version` | az API verziója (`"1.27"`) |
 | `rc.modName` | a mod neve |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = a HUD versenyórája másodpercben (a rajt előtt -1). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (az 1. játékos célba ért), `results` |
 | `rc.checkpoint(n)` | (1.18) a pálya `n`-edik checkpointja (1 = `cp_1`, a rajt-/célvonal; ugyanaz a szám, mint az `onCheckpoint` `index`-e) `{index, name, x, y, z, distance}` táblaként: `name` = a jelölő neve (`"cp_2"`), `x, y, z` = a helye ugyanabban a világkoordinátában, mint az `rc.car` autóié, `distance` = a pálya mentén mért távolság a `cp_1`-től, méterben. `nil` versenyen kívül, vagy ha a pályának nincs ilyen számú checkpointja; a számuk `rc.race().checkpoints`. A `checkpoints = false` játékmódban is megvannak, csak nem használja őket |
-| `rc.car(i)` | `{index, x, y, z, speed, gear, lap, lapTime, bestLap, raceTime, place, isPlayer, isAi, isGhost, player, finished, name}` vagy `nil`. `speed` km/h-ban; `player` = 1 / 2 egy játékos autójánál; `raceTime` = az autó ideje a rajt óta (megáll, amikor az autó célba ér); (1.8) `airTime` = másodpercek azóta, hogy az autó valamelyik kereke utoljára földet ért (a földön 0), `vy` = a függőleges sebessége m/s-ban (esés közben negatív); az ellenfeleknél mindkettő 0; (1.9) `dir` és `up` = az autó előre és felfelé mutató tengelye `{x, y, z}` alakban, `spin` = a szögsebessége rad/s-ban a világ tengelyei körül (az ellenfeleknél 0) |
+| `rc.car(i)` | `{index, x, y, z, speed, gear, lap, lapTime, bestLap, raceTime, place, isPlayer, isAi, isGhost, player, finished, name}` vagy `nil`. `speed` km/h-ban; `player` = 1 / 2 egy játékos autójánál; `raceTime` = az autó ideje a rajt óta (megáll, amikor az autó célba ér); (1.8) `airTime` = másodpercek azóta, hogy az autó valamelyik kereke utoljára földet ért (a földön 0), `vy` = a függőleges sebessége m/s-ban (esés közben negatív); az ellenfeleknél mindkettő 0; (1.9) `dir` és `up` = az autó előre és felfelé mutató tengelye `{x, y, z}` alakban, `spin` = a szögsebessége rad/s-ban a világ tengelyei körül (az ellenfeleknél 0); (1.25) `trick` = `{active, pitch, roll, yaw}` egy játékos autójánál ezen a gépen: `active` = egyik kerék sem ér földet; a mostani levegőben töltött idő fordulatai (földetérés után az utolsóé, a következő elrugaszkodásig) teljes fordulatban, előjelesen, a test saját koordináta-rendszerében mért forgásából az elrugaszkodás óta: `pitch` + = az orra lefelé (előre szaltó), `roll` + = a teteje jobbra, `yaw` + = az orra jobbra; a többi autónál nullák |
 | `rc.player(n)` | az `n`. játékos autójának táblája (1 vagy 2, alapból 1), vagy `nil` |
 | `rc.screen()` | `{w, h, menu, vr, split}`: a renderelés mérete pixelben, az aktuális képernyő neve, VR be, osztott képernyő |
 | `rc.formatTime(seconds, format)` | (1.1) egy idő úgy, ahogy a játék írja: `"m:ss.hh"`, mint a HUD órája (`0:15.89`), vagy `format = "short"` esetén `"m:ss"` |
@@ -332,7 +334,7 @@ az ügyességtől függ (könnyű 3, normál 4, nehéz 5), legfeljebb a mód `ma
 ### Szövegek négy nyelven
 
 Az API minden szövege lehet egy sztring vagy egy nyelvi tábla `{en = "...", hu = "...", ru = "...", pl = "..."}`.
-A játék aktuális nyelve választ (ugyanaz, mint a menüké, `[Modern] Language`); ha arra nincs szöveg, vagy más a
+A játék aktuális nyelve választ (ugyanaz, mint a menüké, `[General] Language`); ha arra nincs szöveg, vagy más a
 nyelv, az angol jön, ha az sincs, az első, ami van.
 
 | Függvény | Jelentés |
@@ -354,8 +356,18 @@ rc.registerMode{
   respawn = false,                                   -- a játék nem tesz vissza autót (alapból true)
   hidden = true,                                     -- (1.12) nincs a Quick race Mode sorában: csak az rc.startRace{mode =} indítja
   hud = {racerList = false, place = false, lap = false, wrongWay = false},   -- a HUD részei, amelyeket a mód elrejt
+  objects = "ctf_",                                 -- (1.23) a pálya ctf_... nevű példányai csak ebben a módban léteznek
+  tracks = {"ps2_croco"},                          -- (1.24) csak ezeken a pályákon választható (nincs: mindegyiken)
+  airTricks = true,                                -- (1.25) a levegőben a Jump nyomva tartása forgatja a játékosok autóit (szaltó, orsó, pörgés)
+  aiPace = 0.8, aiCatchUp = false,                  -- (1.23) az AI autók sebességszorzója (0,5 .. 2) / nincs felzárkóztatás
 }
 ```
+
+Az `objects` (1.23) egy névelőtagot ad meg: a pálya azon példányai, amelyek neve így kezdődik (a mód őrei, állatai, tárgyai), csak e mód futásakor töltődnek be; a normál verseny és a többi mód kihagyja őket. Az `aiPace` (1.23) ebben a módban a pálya AI-sebességszorzóját (`CoeffCommonOpponents`) váltja fel, az `aiCatchUp = false` pedig kikapcsolja az AI felzárkózását a játékoshoz. `checkpoints = false` mellett a pálya földi checkpoint-jelei és a felettük lévő nyíl is rejtve maradnak (1.23).
+
+A `tracks` (1.24) felsorolja a pályákat, amelyeken a mód választható: a játék tíz pályája névvel (`"beach_1"` .. `"country_4"`) vagy egy hozzáadott pálya azonosítója; más pályán a Quick race és a hálózati lobby Mód sora nem kínálja, a `/mode` elutasítja, pályaváltáskor a játék visszaáll versenyre, és ha mégis ott indul (`RCCARSRE_MODE`, egy régi választás), sima verseny lesz. `tracks` nélkül minden pályán választható.
+
+Az `airTricks = true` (1.25) légi trükköket ad a módnak: amíg egy játékos autójának egyik kereke sem ér földet, a **Jump** (ugrás) nyomva tartása forgatja: alapból előre szaltó, **Left** / **Right** mellett orsó arra, **Back** mellett lapos pörgés (jobbra; **Left**-tel együtt balra). A forgás 0,2 s alatt éri el a másodpercenkénti egy teljes fordulatot az autó azon tengelye körül (hozzáadódik a meglévő forgáshoz); földetéréskor a bemenet megszűnik, és a fizika viszi tovább. Billentyűzettel és kontrollerrel egyaránt (a Jump vezérlő), az 1. és 2. játékosnak; más módban a Jump a levegőben semmit sem tesz, mint az eredetiben. A pontozás a szkripté: az `rc.car(i).trick` és az `onLanding` adja a fordulatokat és a landolást.
 
 `checkpoints = false` mellett a versenyben nincs ellenőrzőpont, GPS-nyíl, rossz irány jelzés, körszámlálás és
 célvonal; a helyezés képe rejtve van. Csak a rajt (3, 2, 1, GO) a játéké; GO után a mód szkriptje vezeti a versenyt,
@@ -435,6 +447,7 @@ hátrál, a szabadabb oldalon egy kerülőponton megkerüli, és folytatja; 4 s-
 | `rc.stopSound(handle)` | leállítja |
 | `rc.soundPlaying(handle)` | `true`, amíg szól |
 | `rc.object(name)` | (1.14) a pálya egy objektuma (a pálya egy példánya a neve szerint) a versenyben: `{x, y, z, roadcar, driving}`; `roadcar` = `true` egy úti autónál, `driving` = `true`, amíg az az úti autó az útvonalán megy (nem áll és nem rejtett); `nil`, ha a pályán nincs ilyen objektum, vagy nincs verseny |
+| `rc.modeItem(name [, on])` | (1.23) a pálya egy **ModeItem** osztályú példánya (egy mód felvehető tárgya: 120 m-en belül látszik, másodpercenként 90°-ot fordul a függőleges tengelye körül, nem ütközik): `on`-nal megjelenik (`true`) vagy eltűnik (`false`), `true`-t ad, ha létezik; `on` nélkül `true` / `false`, hogy látszik-e, `nil`, ha nincs ilyen. Egy pálya a `"ModeItem"` osztály-chunkkal adja egy példánynak ezt az osztályt (a research\ps2\ps2level2sb.py a PS2 Hot Pot dobozaihoz írja) |
 | `rc.roadcarSound(name, on)` | (1.14) `false` elnémítja az úti autó saját osztályhangját (a pálya Roadcar / Roadcar_slow csatornáját) egy szkriptnek, amely saját hangot ad neki (`rc.playSound(name, {object = ..., loop = true})`); `true` (vagy argumentum nélkül) visszaadja. `true`-t ad, ha a pályán van ilyen úti autó; a pálya elhagyásáig marad |
 | `rc.listModFiles(folder, pattern)` | a mod saját fájljai abban a mappában, amelyek neve illeszkedik (`*`, `?`), pl. `rc.listModFiles("sounds", "hit*.wav")`; az üres fájlok kimaradnak (figyelmeztetéssel) |
 | `rc.levelAmbient(on, music)` | `false` elnémítja a pálya ismétlődő háttérhangjait (a háttérzajokat, a tengert, a patakokat és a vízesést; az egyszeri hangok, pl. egy tárgy vagy kő ütközése és a hangok, beszéd maradnak, ahogy az autók, az effektek és a szkriptek hangjai is); `music` = a verseny zenéjének dB-je (0 ahogy be van állítva, -100 néma; a menük zenéje marad). A verseny elhagyásakor, újratöltéskor és a mod szkriptjeinek leállásakor visszaáll |
@@ -594,7 +607,7 @@ rc.registerBody{id = "mybody", name = {en = "My body", hu = "A karosszériám"},
   kulcsokkal. A `.scp`-ben csak a profil pénze változik, mint a játék saját vásárlásainál. Egy éppen nem betöltött
   mod bejegyzései megmaradnak, így a mod visszatértével minden újra ott van. Új bajnokság (vagy új profil)
   elfelejti őket; a profil törlése a fájlját is törli.
-- A `RcCarsRe.ini` `[Modern]` `ModGarage=0` az egészet kikapcsolja: ekkor minden hozzáadott autó és karosszéria
+- A `RcCarsRe.ini` `[Mods]` `ModGarage=0` az egészet kikapcsolja: ekkor minden hozzáadott autó és karosszéria
   újra ingyen jár az alapautóval (a bejegyzések a fájlokban maradnak).
 
 ## 6b. Főmenü-bejegyzések, verseny indítása, tárgyak fellökése (1.9)
@@ -683,8 +696,8 @@ Legfeljebb 15 időjárás lehet. Minden rész elhagyható; egy időjárásnak cs
 | `fog` | `color` (0xRRGGBB vagy `{r, g, b}`), `blend` (a pálya ködszíne ennyivel közelít hozzá, 0 .. 1), `density` (a pályáéhoz adódik) |
 | `veil` | egy szín a kép fölött: `color`, `alpha` (0 .. 255), `byRain` (sötétebb, ahogy az eső erősödik) |
 | `overcast` | true: nincs napkorong és napfény-csillogás, lágy, borult árnyékok |
-| `grip` | a gumik tapadási szorzója (`[Modern] WeatherGrip=1` mellett) |
-| `hideNpcs` | true: nincsenek emberek és állatok a pályán (`[Modern] WeatherNpcs=0` mellett); a közúti autók járnak |
+| `grip` | a gumik tapadási szorzója (`[Weather] WeatherGrip=1` mellett) |
+| `hideNpcs` | true: nincsenek emberek és állatok a pályán (`[Weather] WeatherNpcs=0` mellett); a közúti autók járnak. Vagy legfeljebb 8 osztály- vagy modellnév listája, pl. `{ "Man", "Woman", "Crab" }`: csak ezek maradnak el (API 1.28) |
 | `lamps` | az autók fény-, hátsó és tetőlámpái, lámpaüvegei és világító textúrái égnek (a közúti autóké is): `moon` (true: az éjszaka holdja és csillagai a nap helyett), `light` = `{r, g, b}` a felületek megmaradó saját fénye (0 .. 1; az éjszaka 0,30 0,34 0,47, a vihar 0,80 0,82 0,88) |
 | `snow` | hóesés és fehér takaró a pálya felfelé néző felületein (és a növényein): `flakes` (nézetenként, 0 .. 4000; 2400), `cover` (az elején, 0 .. 1), `coverMax` és `coverTime` (ennyi másodperc alatt nő coverMax-ig), `grip` (havon, WeatherGrip mellett), `spin` (m/s, ami alatt elinduláskor kipörög a kerék; szárazon 4), `tracks` (true: minden felület megtartja mind a négy kerék nyomát), `dust` (egy szín vagy true: a kerekek ilyen port vernek fel minden felületen) |
 | `ice` | a pálya vize befagy: sík, halvány, nincs hullám és vízhang, és elbírja az autókat: `grip` (jégen, mindig; 0,25), `spin` (16) |
@@ -692,6 +705,137 @@ Legfeljebb 15 időjárás lehet. Minden rész elhagyható; egy időjárásnak cs
 A verseny időjárása a Quick race oldalon választott (hálózati versenyen a hosté); a `rc.weather()` a sor értékét
 és az azonosítót adja vissza. Hálózati versenyen minden játékosnak kell egy mod, amely regisztrálja a host
 időjárásának azonosítóját; az a kliens, akinek nincs ilyen, az Eredeti időjárásban versenyez.
+
+## 6e. 3D menü és hot reload (1.27)
+
+(1.27) A régebbi exe-kben ezek a hívások nincsenek meg: használat előtt ellenőrizd: `rc.menu3d ~= nil`. A 3D menü
+alapból ki van kapcsolva: a `RcCarsRe.ini [Modern] Menu3d` nem kerül be az ini-be, és nélküle mindig az eredeti menük
+látszanak, bármit kér egy mod. Aki a jeleneteket szeretné, kézzel írja be a `[Modern]` alá: `Menu3d=1` (`Menu3d=0` vagy
+nincs kulcs: ki).
+
+Egy mod 3D jelenetet tehet a menük mögé. A 2D menük változatlanok (vezérlők, bevitel, hangok); csak a hátterük
+változik, amíg a jelenet látszik. Egyszerre egy jelenet látszik: az utolsó `rc.menu3d` hívás nyer (a naplóba
+figyelmeztetés kerül, ha egy másik modét váltja).
+
+```lua
+rc.menu3d{
+  level = "Beach_1",              -- a level of the game's database by its model name, or a .sb file of the mod
+  props = true,                   -- the level's static props too (default true)
+  far = 800,                      -- the far plane in metres (default 1500)
+  sky = {color = 0x5a82b4, texture = "m3d_sky"},  -- clear colour; a picture stretched behind the scene
+  fog = {color = 0xb4c3d2, near = 60, far = 400},
+  car = {pos = {x, y, z}, yaw = 0, spin = 30, scale = 1, screens = {"garage", "quickrace"}, hidePreview = true},
+  models = {
+    {id = "buggy", model = "Car2", paint = 1, path = {{x, y, z}, ...}, speed = 3},     -- drives a closed loop
+    {model = "MyStatue", file = "scenes\\props.sb", pos = {x, y, z}, rot = {0, 90, 0}, scale = 1, anim = "idle"},
+  },
+  lights = {{pos = {x, y, z}, color = 0xffb060, intensity = 2, range = 3, dir = {x, y, z}, cone = 60}},
+  cameras = {
+    main = {pos = {x, y, z}, target = {x, y, z}, fov = 50},
+    quickrace = {pos = ..., target = ..., fov = 40, via = {x, y, z}},
+    garage = {...}, default = {...},
+  },
+  move = {time = 1.4, ease = "smooth"},     -- "smooth" | "linear" | "in" | "out"
+  ui = {background = 0, frame = 0, beams = false},
+  menu = {pages = {                         -- the main menu's own pages (optional)
+    main = {items = {{text = {en = "Singleplayer", hu = "Egyjátékos"}, page = "single"},
+                     {text = "Exit", action = "exit"}}},
+    single = {title = "Singleplayer", items = {{text = "Quick race", action = "quickrace"},
+                                               {text = "Tutorial", fn = function() startMyTutorial() end},
+                                               {text = "Back", action = "back"}}},
+  }},
+}
+```
+
+| Mező | Jelentés |
+|---|---|
+| `level` | a háttér: a játék adatbázisának egy pályája modellnév szerint (`"Beach_1"`, `"Country_3"`, ...) vagy a mod egy pályafájlja (`.sb`-re végződő relatív út, az első induló modellje). A statikus környezete rajzolódik ki; a verseny vize, napfénytörése, emberei és állatai nem. Elhagyható |
+| `props` | a pálya elhelyezett, statikus modellű tárgyai is (fák, kunyhók, sziklák); élőlények és autók nélkül |
+| `sky` | `color` = 0xRRGGBB törlőszín; `texture` = kép neve: a mod `Textures\<név>.png / .dds / .csi` fájlja vagy a játék textúrája |
+| `fog` | `color`, `near`, `far` méterben (lineáris köd) |
+| `car` | a játékos autója forgótányéron: amit a képernyő előnézete mutat (a garázs és a Quick race választása, ahogy változik), máskor a választott autó. `yaw` fok, `spin` fok/s, `screens` = csak ezeken a képernyőkön (nil: mindegyiken), `hidePreview` = a képernyők saját előnézete nem rajzolódik |
+| `models` | prototípusok név szerint (`Car1` .. `Car3` a játék autókinézetével, `paint` 0 .. 3; az adatbázis bármely MODL-je; `file`-lal a mod saját `.sb`-jének MODL-je). `pos`, `rot` = {pitch, yaw, roll} fok (vagy `yaw`), `scale`, `anim` = a modell egy szekvenciája név vagy szám (1 ..) szerint, `animSpeed`, `visible`, `path` = zárt pontsor, amit a modell körbejár (állva, menetirányba nézve) `speed` m/s-mal, `id` = a neve az `rc.menu3dModel`-hez. `screens` = csak ezeken a képernyőkön / oldalakon látszik (nil: mindegyiken). Legfeljebb 64 |
+| `lights` | legfeljebb 16 pontfény (vagy spot `dir`-rel és `cone`-nal, a teljes szög fokban), mint az `rc.addLight`: szín x `intensity` (0 .. 16) a helyén, `range` méterig halványul |
+| `cameras` | képernyőnként egy kamera az `onMenu` nevei szerint (`main`, `quickrace`, `garage`, `options`, `multiplayer`, `players`, `credits`, `ghost`, `championship`, `mods`, ...) és a `menu` oldalai szerint (a főmenüben az oldal neve; `exit`, amíg a kilépési kérdés látszik); `default` a többinek. `fov` = függőleges látószög fokban (alap 60); `via` = pont, amely felé a szem útja hajlik (másodfokú görbe). `clip = "<név>"`: Blenderből exportált kameraklip pos / target / fov helyett, ha a kameraklip-modul jelen van (addig a kamera saját pos / target / fov értéke érvényes, és figyelmeztetés kerül a naplóba). `clip = RCB.anim.cams["<név>"]`, az RcCarsRe-Blender kiegészítő klipformátumú táblája (`fps`, `keys = {{x, y, z, tx, ty, tz, fov, roll}, ...}`) a kulcsait kameraként játssza le, a kamera `mode = "loop"` (alap) / `"once"` / `"pingpong"` és `speed` mezőjével; a kamera úgy siklik a klipre, mint bármely kamerára (a klipek roll értéke és az autóhoz kötött klipek a menükben nem számítanak; összesen legfeljebb 8192 kulcs) |
+| `move` | a kamera mozgása képernyőváltáskor: `time` mp (0 .. 10, alap 1.2), `ease` |
+| `menu` | a főmenü saját oldalai: `pages = {<név> = {title =, items = {...}}}`, az első oldal a `main`. Egy oldal bejegyzései (legfeljebb 8) a főmenü nyolc gombjának helyére kerülnek, a játék saját gombjaiként (egér, billentyűk, kontroller ugyanúgy); a fejléc az oldal `title`-jét mutatja (nélküle a játék "Main menu" feliratát). Egy bejegyzés: `text` (szöveg vagy nyelvi tábla) és ezek egyike: `page = "<név>"` (az az oldal: a gombok kicsúsznak, a következő oldaléi becsúsznak, a kamera az oldal kamerájához megy), `fn = function` (a mod saját függvénye, pl. oktatás indítása), `action = "<név>"`: a játék saját gombjainak műveletei, így a mögöttük lévő képernyők az eredetiek: `quickrace`, `championship`, `ghost`, `players`, `multiplayer`, `options`, `mods`, `credits`, `exit` (a játék kilépési kérdése), `garage` (mint a Quick race Garage gombja), `modsettings` (a jelenet modjának beállításoldala, ha van `rc.options`-a), `host`, `join`, `twoplayers` (a Multiplayer képernyő, majd annak gombja), `options.video`, `options.advanced`, `options.sound`, `options.controls`, `options.input`, `options.cockpit`, `options.chat`, `options.visual` (az Options képernyő, majd annak füle), `back`. Egy bejegyzés szürke, ha a játék saját gombja az lenne (Quick race és garázs játékos nélkül, a hálózatiak `NET_Init=0`-val). A kis Exit gomb és az Esc egy oldalt visszalép (ott "Main menu" a felirata); az első oldalon a játék Exit gombja. `shots = true` megtartja a főmenü pályaképeit és autó-előnézetét (alap: rejtve) |
+| `ui` | a menük háttérképei, amíg a jelenet látszik: `background` = a vezérlők alatti képek (alfa 0 .. 1, alap 0: nincs), `frame` = ugyanezek fölöttük (alap 1), `beams` = a mozgó fénynyalábok (alap false) |
+
+További hívások (csak a jelenet saját modjának):
+
+| Hívás | Jelentés |
+|---|---|
+| `rc.menu3d(false)` | a mod jelenete ki |
+| `rc.menu3dCamera(képernyő | {pos, target, fov, via}, time)` | a kamera most odamegy (`time` nil: a jelenet ideje); a képernyőváltásig ott marad |
+| `rc.menu3dModel(id | index, {pos, rot, yaw, scale, visible, anim, animSpeed, speed})` | egy elhelyezett modell módosítása |
+| `rc.menu3dLight(index, {pos, color, intensity, range, dir, cone} | nil)` | fény beállítása (az utolsó utáni index újat ad) vagy törlése |
+| `rc.menu3dInfo()` | `{active, showing, owner, screen, page, camera = {pos, target, fov, moving}, models, lights, race, lobby}` |
+
+Események: `onMenu3dFrame(dt)` - minden képkockában, amíg jelenet látszik (minden modnak, amelyiknek van);
+`onReload()` - lásd lent a hot reloadot.
+
+A jelenet az `rc.menu3d` utáni első menü-képkockán töltődik be (egy pálya pár pillanat), verseny előtt
+felszabadul, és a menük visszatértével újra betöltődik. Példák: `docs\modding\examples\menu3d_minimal` (két oldal) és az extension mod `scripts\lib\menu3d.lua` fájlja (oldalak: Singleplayer, Multiplayer, Tutorial, Mods, Settings, Exit; kikapcsolható a beállításoldalán, Mods > Extension settings, alapértéke a `config.ini` `[Menu3D] Menu3D`).
+
+A `level` úgy töltődik be, ahogy egy verseny tölti (a verseny saját betöltési lépései és textúrái), és a verseny
+nézetrajzolója rajzolja: mozog a vize (hullámok, hab, partcsíkok, patakok, vízesés-pára, a tenger hangja), megvan
+a pálya köde, napfénye, részlet-rétegei és a fröccsenések. A jelenet `fog = {...}` beállítása felülírja a pálya
+ködét; nélküle a pálya sajátja él. A pálya játékobjektumai (emberek, állatok, autók az úton) a menüben nem jönnek
+létre.
+
+### Háttérverseny (`race = {...}`)
+
+`rc.menu3d{..., race = {track = 0, source = "demo", cars = 5, screens = {"main"}, shot = 6, blend = 1,
+shots = {"chase", "tv", "heli", "front", "tv"}, clips = {...}, engines = false, volume = -12}}`: a megadott
+képernyők / oldalak mögött (alapból `main`) autók versenyeznek a jelenet pályáján, és egy rendező-kamera követi őket.
+Az autók az eredeti játékéi: `source = "demo"` - a demóverseny (`AIRace<track + 1>` `Demo1 .. 5`; felvéve a 0 Beach_1,
+1 Country_3 és 8 Country_4 pályára, 228 s, utána újrakezdődik), `"ai"` - a pálya AI versenyzői (`AI1 .. 5` és a felvett
+köreik). A felvételüket játsszák vissza: nincs fizika, versenylogika, HUD, eredmény, rekord vagy mentés, és semmi nem
+számít lejátszott versenynek. A jelenet `level`-je ugyanannak a pályának kell legyen. Snittek: `chase` (az autó mögött,
+az útján), `tv` (pályaszéli, az autó előtte lévő útján), `heli` (felülről), `front` (előtte, hátranéz), `side`, `clip`
+(a `clips` következője: RcCarsRe-Blender kameraklip, a `car = true` klip az autót követi); mindegyik `shot`
+másodpercig tart, többnyire a vezetőn, néha a másodikon és a harmadikon; közeli snittre `blend` mp alatt átsiklik,
+távolira rövid elsötétítésben vág (a verseny és egy oldal között is). A többi oldal a saját kameráját tartja; a verseny
+mögöttük rejtve megy tovább. `engines = true`: hallani az autók motorját (a játék `carAI_motor` hangja), `volume` dB-lel
+halkabban; alapból ki, mint az eredeti demóversenyben. `rc.menu3dInfo().race` = `{cars, following, shot, shown}`.
+Átmeneti: a kerekek nem forognak, ezeknek az autóknak nincs pora, nyoma, árnyéka.
+
+### A játékosok autói a lobbiban (`lobby = {...}`)
+
+`rc.menu3d{..., lobby = {pos = {x, y, z}, yaw = 0, carYaw = 0, spacing = 1, scale = 1, screens = {"lobby"},
+labels = true, labelHeight = 0.35}}`: a hálózati lobbiban (`screens`, alapból `lobby`) a session minden játékosa egy
+sorban áll: ennek a gépnek a játékosa a `pos` helyen, a többiek mellette (felváltva jobbra és balra, `spacing`
+méterenként, a sor `yaw` fok irányában; `carYaw` az autók iránya). Minden autó az, amit az a játékos a lobbi Car setup
+oldalán választott (autó, hozzáadott autó / karosszéria, fényezés vagy regisztrált skin; a lobbi által már küldött
+adat, ahogy a verseny is használja): a játékos váltásakor azonnal változik, és belépő / kilépő játékos egy helyet
+betölt / kiürít. Ha egy hozzáadott autó ezen a gépen nincs meg, a helyén az a játékbeli autó áll, amiként vezet.
+Minden autó felett (`labelHeight` méterrel feljebb): a játékos neve (a hostnál `[HOST] ` előtaggal) a chat
+színében, és közvetlenül alatta a kész állapota (zöld READY, piros NOT READY), élőben. 3D menü nélkül a
+lobbi az eredeti. A kamera a jelenet `lobby` kamerája (`cameras = {lobby = {...}}`). `rc.menu3dInfo().lobby` =
+`{cars, shown}`.
+
+### Hot reload
+
+`RcCarsRe.ini [Mods] HotReload`: `auto` (alap: csak `-dev`-vel), `1` mindig, `0` soha. Futás közben minden
+betöltött mod figyelve van; minden újratöltés naplózva (`Hot reload: ...`, `Lua [<mod>]: ...`):
+
+| Mi változott | Mi történik |
+|---|---|
+| egy mappa-mod szkriptjei (`*.lua`, `*.json`, pl. `carparts.json`, a szkriptek `*.ini` / `*.txt` fájljai) | a mod szkriptjei újratöltődnek. Ha van `onReload()` függvény, az állapot megmarad: a mod regisztrációi törlődnek (módok, autók, menüpontok, pályák, időjárások, hangok, HUD-képek, opciók, a menü-jelenet), a belépő szkriptek ugyanabban az állapotban újra lefutnak (a globálisok maradnak: `x = x or {}`), és `onLoad()` helyett `onReload()` hívódik - abból hívd a beállítást. `onReload` nélkül új állapot készül (`onLoad`) |
+| egy textúra képe (`png`, `dds`, `csi`, ...) helyben változott | a textúra azonnal újraolvasódik és felkerül a hardverre (menüben és versenyen is); a szkriptek HUD-képei a következő használatkor |
+| jelenetfájl (`.sb`) | a menü-jelenet újratöltődik; egy verseny pályafájlja a következő versenyindításkor olvasódik |
+| minden más (hangok, zene, beállítások, adatok, betűk), új vagy törölt fájl, archívum (`.zip`) | a Mods képernyő élő újratöltése (mint az Apply): menüben azonnal; verseny alatt a menük megjelenéséig vár |
+
+## 6f. A Blender bővítmény fényei és tárgyhelyzetei (1.26)
+
+(1.26) A régebbi exe-kben sem az `rc.addLight`, sem az `rc.objectPose` nincs meg (használat előtt:
+`if rc.addLight then`). Ha egy mod sem hívja őket, a játékban
+semmi sem változik. Az RcCarsRe-Blender bővítmény megírja őket (`scripts\track_<pálya>.lua`, `scripts\anim_<pálya>.lua`).
+
+| Hívás | Mit csinál |
+|---|---|
+| `rc.addLight{level =, pos = {x, y, z}, color = 0xRRGGBB, intensity =, range =, dir = {x, y, z}, cone =}` | egy pálya (a fájlneve `.sb` nélkül) fénye, amely mindig világít, amikor az a pálya fut: pontfény, vagy `dir`-rel `cone` fokos (teljes szög, 1 .. 179) spotfény. A `color` x `intensity` (0 .. 16, alapból 1) a hozzáadott fény a helyén, `range` méterre (0.1 .. 200, alapból 5) fogy el. Nappal a pálya saját fényére, éjjel (Night) az éjszakaira adódik; nem vibrál, nem vet árnyékot. A szkript betöltésekor hívd; ugyanarra a helyre újra hívva lecseréli. Az összes modnak együtt legfeljebb 64 fénye lehet. `true`, ha megtartotta |
+| `rc.objectPose(név, mátrix)` | egy pályaobjektum (példány a neve alapján, mint az `rc.object`-nél) elhelyezése egy 16 számból álló 4 x 4-es mátrixszal, a játék sor-formájában (x tengely, y tengely, z tengely, hely, mindegyik után 0, 0, 0, 1). Animáláshoz minden képkockában hívd (a bővítmény lejátszója ezt teszi). Saját fizikájú tárgyat a fizika újra elmozdíthat. `true`, ha a futamban van ilyen objektum |
 
 ## 7. A homokozó korlátai
 

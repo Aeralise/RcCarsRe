@@ -86,10 +86,10 @@ PlayerName nie jest ustawione. Kopia 1 jest hostem, kopia 2 łączy się z `127.
 
 ## Nazwy
 
-- `[Modern] PlayerName=` - twoja nazwa w wyścigach, wynikach, tabelach i grze sieciowej (najwyżej 10 liter; puste =
+- `[General] PlayerName=` - twoja nazwa w wyścigach, wynikach, tabelach i grze sieciowej (najwyżej 10 liter; puste =
   nazwa profilu). `PlayerName2=` - drugi gracz podzielonego ekranu. To tylko nazwy wyświetlane: nigdy nie trafiają do
   profilu, RCCars.crs ani pliku ducha.
-- `[Modern] NetSessionName=` - nazwa zakładanej gry (puste = nazwa ze strony Create game).
+- `[Network] NetSessionName=` - nazwa zakładanej gry (puste = nazwa ze strony Create game).
 
 ## Czat
 
@@ -141,7 +141,7 @@ Z `NetChatLog=1` (domyślnie) host zapisuje każdy wiersz czatu, polecenie, gło
 i początek / koniec gry z czasem do `Logs\chat_<data>.log` (`chat_<data>_inst<N>.log`). Zawiera nazwy i krótkie id,
 nigdy adresy. Klienci nie piszą dziennika.
 
-## Klucze RcCarsRe.ini ([Modern])
+## Klucze RcCarsRe.ini ([Network]; PlayerName: [General]; NetDiscord*: [Discord])
 
 | Klucz | Domyślnie | |
 |---|---|---|

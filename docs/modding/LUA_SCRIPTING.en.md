@@ -10,7 +10,8 @@ Scripts cannot change the race, the cars or the game's files, with one exception
 (chapter 6, API 1.4) runs the rules of its own races (single player, and since API 1.5 network races too).
 
 The language is [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, MIT licence, see
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.22**.
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.28** (`RcCarsRe.exe`). The 0.4.0 exe is
+Direct3D 11 only, without VR (OpenXR) or Vulkan: the VR notes below apply only to builds that have VR.
 
 ## 1. Overview
 
@@ -41,7 +42,7 @@ mods\
 
 ## 3. Enabling
 
-In `RcCarsRe.ini` (next to `RcCarsRe.exe`), section `[Modern]`:
+In `RcCarsRe.ini` (next to `RcCarsRe.exe`), section `[Mods]`:
 
 | Key | Values | Default | Meaning |
 |---|---|---|---|
@@ -52,7 +53,7 @@ In `RcCarsRe.ini` (next to `RcCarsRe.exe`), section `[Modern]`:
 The Mods screen (main menu, "Mods") switches mods on and off. **Apply** reloads every script at once: the old
 states are closed and the new mod set is loaded.
 
-The gamepad functions also follow your own gamepad settings in the same section: `Rumble` (0 = no vibration),
+The gamepad functions also follow your own gamepad settings in the section `[Controls]`: `Rumble` (0 = no vibration),
 `LightBar` (`off` = the light bar is never changed) and `AdaptiveTriggers` (0 = no trigger effects). A script
 cannot switch on what you switched off.
 
@@ -77,6 +78,7 @@ Define these as global functions. All are optional.
 | `onBoost(car, on)` | (1.1) a car's booster started (`true`) or stopped (`false`) firing |
 | `onJump(car)` | (1.1) a racing car has been in the air for 0.25 s (small bumps do not count) |
 | `onLand(car, airTime)` | (1.1) that car is on the ground again; `airTime` = seconds in the air |
+| `onLanding(car, info)` | (1.25) a player's car (player 1 / 2 on this PC) touched down with a wheel after at least 0.3 s in the air, in every mode; `info` = `{airTime, pitch, roll, yaw, upDot}`: the airtime in seconds, the turns of that airtime as in `rc.car(i).trick`, and `upDot` = the car's up axis . the world's up at the touchdown (1 = on its wheels, 0 = on its side, -1 = on its roof), for a landing quality. A reset, the put back or the roll-over recovery ends the airtime without this event |
 | `onOvertake(car, otherCar, newPlace)` | (1.1) `car` took the place `newPlace` from `otherCar` (checked once a frame while racing) |
 | `onCollision(car1, car2, strength, kind)` | (1.1) a contact: `kind` = `"car"` (two racers; `strength` = closing speed in km/h) or `"roadcar"` (a racer against a road car; `car2` is `nil`, `strength` = the racer's speed in km/h). One call per pair while the contact goes on (again after 0.5 s without contact) |
 | `onDogAttack(car)` | (1.1) a dog starts its attack on `car`: it stops and barks at it (the game's dogs do not bite; hitting a dog is a "Great hit!", see `onHit`) |
@@ -94,11 +96,11 @@ Define these as global functions. All are optional.
 
 | Function | Returns |
 |---|---|
-| `rc.version` | the API version string (`"1.22"`) |
+| `rc.version` | the API version string (`"1.28"`) |
 | `rc.modName` | the mod's name |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = the HUD's race timer in seconds (-1 before GO). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (player 1 finished), `results` |
 | `rc.checkpoint(n)` | (1.18) the track's checkpoint `n` (1 = `cp_1`, the start/finish line; the same number as `onCheckpoint`'s `index`) as `{index, name, x, y, z, distance}`: `name` = its mark's name (`"cp_2"`), `x, y, z` = its place in the same world coordinates as `rc.car`'s, `distance` = metres along the track from `cp_1`. `nil` outside a race or for a number the track has no checkpoint for; their count is `rc.race().checkpoints`. A game mode with `checkpoints = false` still has them, only unused |
-| `rc.car(i)` | `{index, x, y, z, speed, gear, lap, lapTime, bestLap, raceTime, place, isPlayer, isAi, isGhost, player, finished, name}` or `nil`. `speed` in km/h; `player` = 1 / 2 for a player's car; `raceTime` = the car's time since GO (it stops when the car finishes); (1.8) `airTime` = seconds since a wheel of the car last touched the ground (0 on the ground) and `vy` = its vertical speed in m/s (negative while it falls); both are 0 for the opponents; (1.9) `dir` and `up` = the car's forward and up axes as `{x, y, z}`, `spin` = its angular velocity in rad/s about the world's axes (0 for the opponents) |
+| `rc.car(i)` | `{index, x, y, z, speed, gear, lap, lapTime, bestLap, raceTime, place, isPlayer, isAi, isGhost, player, finished, name}` or `nil`. `speed` in km/h; `player` = 1 / 2 for a player's car; `raceTime` = the car's time since GO (it stops when the car finishes); (1.8) `airTime` = seconds since a wheel of the car last touched the ground (0 on the ground) and `vy` = its vertical speed in m/s (negative while it falls); both are 0 for the opponents; (1.9) `dir` and `up` = the car's forward and up axes as `{x, y, z}`, `spin` = its angular velocity in rad/s about the world's axes (0 for the opponents); (1.25) `trick` = `{active, pitch, roll, yaw}` of a player's car on this PC: `active` = no wheel touches; the turns of the current airtime (the last one after the touchdown, until the next take-off) in full turns, signed, counted from the body's rotation in its own frame since the take-off: `pitch` + = the nose down (a forward flip), `roll` + = the top to the right, `yaw` + = the nose to the right; zeros for the other cars |
 | `rc.player(n)` | the car table of player `n` (1 or 2, default 1), or `nil` |
 | `rc.screen()` | `{w, h, menu, vr, split}`: render size in pixels, the current screen name, VR on, split screen |
 | `rc.formatTime(seconds, format)` | (1.1) a time as the game writes it: `"m:ss.hh"` like the HUD's timer (`0:15.89`), or with `format = "short"` `"m:ss"` |
@@ -164,7 +166,7 @@ is left and when the mods are reloaded. When several mods set the same effect, t
 | Function | Meaning |
 |---|---|
 | `rc.weather()` | the race's weather (the Weather row of the Quick race page / the network lobby): its row value and id: `0, "default"` (the track's own weather; also outside a Quick race), else the id of a weather a mod registered (1.20, see "Weathers") |
-| `rc.carLamps(car, kind, places, size)` | a car model's lamps at night instead of the automatic ones (for the headlights a built-in per-car table first: the Buggy and some PS2 cars have none; then the model's `FAR…` / `…LAMP…` meshes, else its body box): `car` = the model's name (a car instance's, e.g. one registered with `rc.registerModel`, or its model root's, e.g. `"OVERKILL_MERG"`); `kind` = `"head"`, `"tail"`, `"roof"` or `"siren"` (1.17: beacons, lit only while the car boosts: a flashing orange glow and its light); `places` = `{{x, y, z}, ...}` in the car's own metres (x right, y up, z forward, from the car's origin), at most 12; `{}` = no lamps of that kind; `nil` = the automatic ones again; `size` = a lamp's diameter in metres (0.024 when left out). Heads and tails: 1 or 2 places are used as they are, more are averaged per side; roof: a glow at each place, a beam per side. Holds for the whole session (later races too), not reset at the race's end. Returns `false` when 32 cars already have their own lamps |
+| `rc.carLamps(car, kind, places, size)` | a car model's lamps at night instead of the automatic ones (for the headlights a built-in per-car table first: the Buggy and some PS2 cars have none; then the model's `FAR…` / `…LAMP…` meshes, else its body box): `car` = the model's name (a car instance's, e.g. one registered with `rc.registerModel`, or its model root's, e.g. `"OVERKILL_MERG"`); `kind` = `"head"`, `"tail"`, `"roof"` or `"siren"` (1.17: beacons, lit only while the car boosts: a flashing orange glow and its light); `places` = `{{x, y, z}, ...}` in the car's own metres (x right, y up, z forward, from the car's origin), at most 12; `{}` = no lamps of that kind; `nil` = the automatic ones again; `size` = a lamp's diameter in metres (0.024 when left out). Heads and tails: 1 or 2 places are used as they are, more are averaged per side; roof: a glow at each place, a beam per side. Holds for the whole session (later races too), not reset at the race's end. Returns `false` when 32 cars already have their own lamps Also for a road car's model (traffic, e.g. a mod's `"Hammer_<name>"`; `"head"` and `"tail"` only, at most 4 places; exes since 2026-12-29, an older one ignores it): each place is used as it is, `size` = the lamp's diameter (0.05 or less a side: a small lantern with a short beam). Left out: the game's own Truck, Trailer, Hammer and Btr have their places built in; another model with the class's head lamp nodes (`Fara01_body`, `Fara02_body`) gets two tail lamps at its measured rear; a model without them has no lamps. |
 | `rc.carPart(car, kind, level, {move =, rotate =, scale =})` | a car model's upgrade part or antenna placed elsewhere, as the car parts editor (tools\rccars_carparts) saves it in `scripts/lib/carparts.lua`: `car` = the model's name (as `rc.carLamps`); `kind` = `"engine"` (the `booster_<level>` part, the resonator), `"booster"` (`compressor_<level>`) or `"antenna"` (the `ANTENNA` mesh; `level` ignored, only `move`); `level` = 1 .. 4; `move` = `{x, y, z}` metres, `rotate` = `{x, y, z}` degrees (x, then y, then z), `scale` = a factor (1 when left out), all in the car's own axes about the part's own place: a vertex goes to (v - place) scale rotate + place + move. Applied each time the car is set up (menus, garage, race); holds for the session. Not done: putting another slot's or car's part there (the editor's `from`). Returns `false` when 64 parts are already placed |
 | `rc.carTires(car, texture)` | (API 1.19) an added car model's tyre texture by the tyre upgrade, as the game's cars change theirs: level 1 is `texture` (the one on the model), levels 2 .. 4 are `<texture>_2` .. `<texture>_4` from the mod's `Textures` (a missing one: the level below). `car` is the model's name; its LOD models follow |
 
@@ -325,7 +327,7 @@ hard 5), at most the mode's `maxCars`.
 ### Texts in four languages
 
 Every text of the API can be a string or a language table `{en = "...", hu = "...", ru = "...", pl = "..."}`. The
-game's current language picks the text (the same as the menus' language, `[Modern] Language`); without an entry
+game's current language picks the text (the same as the menus' language, `[General] Language`); without an entry
 for it, or in another language, the English one is used, and without that the first one there is.
 
 | Function | Meaning |
@@ -347,8 +349,18 @@ rc.registerMode{
   respawn = false,                                   -- the game puts no car back (default true)
   hidden = true,                                     -- (1.12) not in the Quick race's Mode row: only rc.startRace{mode =} starts it
   hud = {racerList = false, place = false, lap = false, wrongWay = false},   -- the HUD parts the mode hides
+  objects = "ctf_",                                 -- (1.23) the level's instances named ctf_... exist only in this mode
+  tracks = {"ps2_croco"},                          -- (1.24) offered only on these tracks (none: every track)
+  airTricks = true,                                -- (1.25) Jump held in the air spins the players' cars (flips, rolls, spins)
+  aiPace = 0.8, aiCatchUp = false,                  -- (1.23) the AI cars' speed factor (0.5 .. 2) / no catch-up in this mode
 }
 ```
+
+`objects` (1.23) names a prefix: the level's instances whose names start with it (guards, animals, items of the mode) are loaded only when this mode runs; a normal race and the other modes leave them out. `aiPace` (1.23) replaces the track's AI speed factor `CoeffCommonOpponents` in this mode, and `aiCatchUp = false` turns off the AI's catch-up to the player. With `checkpoints = false` the level's checkpoint marks on the ground and the arrow over them are hidden too (1.23).
+
+`tracks` (1.24) lists the tracks the mode is offered on: the game's ten by name (`"beach_1"` .. `"country_4"`) or an added track's id; on other tracks the Quick race's and the network lobby's Mode rows leave the mode out, `/mode` refuses it, a track change sets the session back to the race, and a race started there anyway (`RCCARSRE_MODE`, an old choice) is a plain race. Without `tracks` the mode is offered on every track.
+
+`airTricks = true` (1.25) gives the mode air tricks: while no wheel of a player's car touches, holding **Jump** spins it, a forward flip by default, a barrel roll with **Left** / **Right** held, a flat spin with **Back** held (to the right; with **Left** too to the left). The spin builds up in 0.2 s to one full turn a second about that axis of the car (it adds to the spin the car already has); on the touchdown the input stops and the physics takes over. Keyboard and pad alike (the Jump control), players 1 and 2; outside such a mode Jump in the air does nothing, as in the original. The scoring is the script's: `rc.car(i).trick` and `onLanding` give the turns and the landing.
 
 With `checkpoints = false` the race has no checkpoints, no GPS arrow, no wrong-way sign, no lap counting and no
 finish line; the place picture is hidden. Only the start (3, 2, 1, GO) is the game's; after GO the mode's script
@@ -424,10 +436,11 @@ not take the same line again. With respawns allowed a car stuck three times with
 
 | Function | Meaning |
 |---|---|
-| `rc.playSound(name, {volume =, loop =, car =, pos =, object =, minDist =, maxDist =, pan =, panTo =})` | the sound with a handle (`false` when it does not play). `loop = true`: until `rc.stopSound`. `car = i` / `pos = {x, y, z}`: placed in the world through DirectSound 3D like the game's own sounds: full volume within `minDist` (5) metres of the camera, quieter down to -20 dB at `maxDist` (60) and never quieter, from its direction (a car's sound follows the car; in the split screen without direction). (1.14) `object = "name"`: placed at the level object of that name (an instance of the level, e.g. a road car or a prop) and following it as a car's sound follows the car; an error when the level has no such object. `pan` = -1 .. 1, or `panTo = {x, y, z}`: from that direction as seen by the camera. At most 16 a mod at a time; all stop when the race is left |
+| `rc.playSound(name, {volume =, loop =, car =, pos =, object =, minDist =, maxDist =, pan =, panTo =})` | the sound with a handle (`false` when it does not play). `loop = true`: until `rc.stopSound`. `car = i` / `pos = {x, y, z}`: placed in the world through DirectSound 3D like the game's own sounds: full volume within `minDist` (5) metres of the camera, quieter down to -20 dB at `maxDist` (60) and never quieter, from its direction (a car's sound follows the car; in the split screen without direction). (1.14) `object = "name"`: placed at the level object of that name (an instance of the level, e.g. a road car or a prop) and following it as a car's sound follows the car; an error when the level has no such object. `pan` = -1 .. 1, or `panTo = {x, y, z}`: from that direction as seen by the camera. At most 16 a mod at a time; all stop when the race is left. The race's pause holds looped and placed sounds; they go on after it |
 | `rc.stopSound(handle)` | stops it |
 | `rc.soundPlaying(handle)` | `true` while it plays |
 | `rc.object(name)` | (1.14) a level object (an instance of the level by its name) in the race: `{x, y, z, roadcar, driving}`; `roadcar` = `true` for a road car, `driving` = `true` while that road car drives on its path (not idle or hidden); `nil` when the level has no such object or no race is on |
+| `rc.modeItem(name [, on])` | (1.23) a level instance of the class **ModeItem** (a pickup of a mode: drawn within 120 m, turning 90° a second about its vertical axis, no collision): with `on` shown (`true`) or hidden (`false`), returns `true` when it exists; without `on`: `true` / `false` whether it is shown, `nil` when there is no such item. A level gives an instance this class with the class chunk `"ModeItem"` (research\ps2\ps2level2sb.py writes it for the PS2 Hot Pot boxes) |
 | `rc.roadcarSound(name, on)` | (1.14) `false` silences the road car's own class sound (the level's Roadcar / Roadcar_slow channel), for a script that gives it a sound of its own (`rc.playSound(name, {object = ..., loop = true})`); `true` (or no argument) gives it back. Returns `true` when the level has that road car; kept until the level is left |
 | `rc.listModFiles(folder, pattern)` | the mod's own files in that folder whose names match (`*`, `?`), e.g. `rc.listModFiles("sounds", "hit*.wav")`; empty files are left out (with a warning) |
 | `rc.levelAmbient(on, music)` | `false` mutes the level's looping ambience (its background loops, the sea, streams and waterfalls; one-shot sounds such as a prop's or a stone's hit and voices stay, as do the cars', effects' and scripts' sounds); `music` = dB for the race's music (0 as set, -100 silent; the menus' music stays). Given back when the race is left, at a reload and when the mod's scripts stop |
@@ -584,7 +597,7 @@ rc.registerBody{id = "mybody", name = {en = "My body", hu = "A karosszériám"},
   `paint`. Only the profile's cash in the `.scp` changes, as with the game's own purchases. Records of a mod that
   is not loaded are kept, so it is all there again when the mod comes back. A new championship (or a new profile)
   forgets them; deleting the profile deletes its file.
-- `RcCarsRe.ini` `[Modern]` `ModGarage=0` switches all of it off: then every added car and body is free with its
+- `RcCarsRe.ini` `[Mods]` `ModGarage=0` switches all of it off: then every added car and body is free with its
   base car again (the records stay in their files).
 
 ## 6b. Main menu entries, starting a race, object hits (1.9)
@@ -666,22 +679,152 @@ weathers. Every part is optional; a weather has only the effects it names:
 |---|---|
 | `id` | letters, digits, `_ . -` (up to 31), not `"default"`; `rc.weather()` returns it, and a network race finds the host's weather by it |
 | `name` | a text or a language table (`en`, `hu`, `ru`, `pl`) |
-| `rain` | the PS2 rain: `drops` (alive per view at most, 1 .. 1400; 700), `fall` (m/s, 7.5), `full` (true: always at full strength; false: it grows and stops in a 60 s wave), `carSplashes` (splashes a second on each near car at full strength, 50), `volume` (the rain loop's dB, -5), `sound` (the loop: `sounds/<sound>.wav/.ogg/.mp3/.au` of any enabled mod; none: a made one) |
+| `rain` | the PS2 rain: `drops` (alive per view at most, 1 .. 1400; 700), `fall` (m/s, 7.5), `full` (true: always at full strength; false: it grows and stops in a 60 s wave), `carSplashes` (splashes a second on each near car at full strength, 50), `volume` (the rain loop's dB, -5), `sound` (the loop: `sounds/<sound>.wav/.ogg/.mp3/.au` of any enabled mod; none: a made one). Since API 1.28, for `Rain3D = 1`: `sizeMin`, `sizeMean`, `sizeMax` (the drops' diameters in mm: many small ones, few large ones, `sizeMean` on average; 0.5, 1.3, 4: the fall speed, the splash, the ring and the mark follow each drop's size), `wind` (how far the wind carries the drops, 1), `drips` (how much water drips from the roofs' edges, 1; read, but nothing drips yet). With either rain: `dust` (true / false or 0 .. 1: how much dust wheels, landings and shots still raise; false) |
 | `lightning` | `min`, `max` (seconds between strikes, 5 .. 14), `thunder` = a sound name or up to 4 (one at random; none found: a made rumble). In a network race the host's strikes reach the clients |
 | `textureSuffix` | `"<texture><suffix>"` is taken instead of a texture where a mod has it (`"_rain"`: the PS2 levels' rainy skies) |
 | `sky` | the level's sky / cloud pictures turned grey as they load: `keep` (the colour kept, 0 .. 1), `dark` (the brightness) |
 | `fog` | `color` (0xRRGGBB or `{r, g, b}`), `blend` (the level's fog colour this much towards it, 0 .. 1), `density` (added to the level's) |
 | `veil` | a colour over the view: `color`, `alpha` (0 .. 255), `byRain` (darker as the rain grows) |
 | `overcast` | true: no sun disc or flare, soft overcast shadows |
-| `grip` | the tyres' grip factor (with `[Modern] WeatherGrip=1`) |
-| `hideNpcs` | true: no people or animals on the track (with `[Modern] WeatherNpcs=0`); the road cars drive on |
+| `grip` | the tyres' grip factor (with `[Weather] WeatherGrip=1`) |
+| `hideNpcs` | true: no people or animals on the track (with `[Weather] WeatherNpcs=0`); the road cars drive on. Or a list of up to 8 class or model names, e.g. `{ "Man", "Woman", "Crab" }`: only these are left out (API 1.28) |
 | `lamps` | the cars' head / tail / roof lamps, lamp glass and emissive textures lit (the road cars' too): `moon` (true: the night's moon and stars instead of the sun), `light` = `{r, g, b}` the surfaces' own light kept (0 .. 1; the night 0.30 0.34 0.47, the storm 0.80 0.82 0.88) |
-| `snow` | falling snow and a white cover on the level's surfaces that look up (and on its plants): `flakes` (per view, 0 .. 4000; 2400), `cover` (at the start, 0 .. 1), `coverMax` and `coverTime` (it grows to coverMax in that many seconds), `grip` (on snow, with WeatherGrip), `spin` (m/s under which a wheel spins when pulling away; 4 when dry), `tracks` (true: every surface keeps the tyre tracks of all four wheels), `dust` (a colour, or true: the wheels throw that dust on every surface) |
+| `snow` | falling snow and a white cover on the level's surfaces that look up (and on its plants): `flakes` (per view, 0 .. 4000; 2400), `cover` (at the start, 0 .. 1), `coverMax` and `coverTime` (it grows to coverMax in that many seconds), `grip` (on snow, with WeatherGrip), `spin` (m/s under which a wheel spins when pulling away; 4 when dry), `tracks` (true: every surface keeps the tyre tracks of all four wheels), `dust` (a colour, or true: the wheels throw that dust on every surface). Since API 1.28: `carFill` (`Snow3D`: seconds of snowfall until most of a standing car is covered; a moving one gathers less; 300), `trackFill` (`DepthTracks`: seconds until falling snow has filled a track; 180) |
 | `ice` | the level's water frozen: flat, pale, no waves or water sounds, and it carries the cars: `grip` (on ice, always; 0.25), `spin` (16) |
 
 The weather of a race is the Quick race page's choice (or, in a network race, the host's); `rc.weather()` returns
 its row value and id. In a network race every player needs a mod that registers the host's weather's id; a client
 without it races in Default.
+
+## 6e. The 3D menu and hot reload (1.27)
+
+(1.27) Older exes do not have these calls: check `rc.menu3d ~= nil` before using them. The 3D menu is off by
+default: `RcCarsRe.ini [Modern] Menu3d` is not written to the ini, and without it the original menus show whatever a
+mod asks. A player who wants the scenes adds `Menu3d=1` under `[Modern]` by hand (`Menu3d=0` or no key: off).
+
+A mod can put a 3D scene behind the menus. The 2D menus stay as they are (widgets, input, sounds); only their
+background changes while a scene shows. One scene shows at a time: the last `rc.menu3d` call wins (a warning is
+logged when it replaces another mod's).
+
+```lua
+rc.menu3d{
+  level = "Beach_1",              -- a level of the game's database by its model name, or a .sb file of the mod
+  props = true,                   -- the level's static props too (default true)
+  far = 800,                      -- the far plane in metres (default 1500)
+  sky = {color = 0x5a82b4, texture = "m3d_sky"},  -- clear colour; a picture stretched behind the scene
+  fog = {color = 0xb4c3d2, near = 60, far = 400},
+  car = {pos = {x, y, z}, yaw = 0, spin = 30, scale = 1, screens = {"garage", "quickrace"}, hidePreview = true},
+  models = {
+    {id = "buggy", model = "Car2", paint = 1, path = {{x, y, z}, ...}, speed = 3},     -- drives a closed loop
+    {model = "MyStatue", file = "scenes\\props.sb", pos = {x, y, z}, rot = {0, 90, 0}, scale = 1, anim = "idle"},
+  },
+  lights = {{pos = {x, y, z}, color = 0xffb060, intensity = 2, range = 3, dir = {x, y, z}, cone = 60}},
+  cameras = {
+    main = {pos = {x, y, z}, target = {x, y, z}, fov = 50},
+    quickrace = {pos = ..., target = ..., fov = 40, via = {x, y, z}},
+    garage = {...}, default = {...},
+  },
+  move = {time = 1.4, ease = "smooth"},     -- "smooth" | "linear" | "in" | "out"
+  ui = {background = 0, frame = 0, beams = false},
+  menu = {pages = {                         -- the main menu's own pages (optional)
+    main = {items = {{text = {en = "Singleplayer", hu = "Egyjátékos"}, page = "single"},
+                     {text = "Exit", action = "exit"}}},
+    single = {title = "Singleplayer", items = {{text = "Quick race", action = "quickrace"},
+                                               {text = "Tutorial", fn = function() startMyTutorial() end},
+                                               {text = "Back", action = "back"}}},
+  }},
+}
+```
+
+| Field | Meaning |
+|---|---|
+| `level` | the backdrop: a level of the game's database by its model name (`"Beach_1"`, `"Country_3"`, ...) or a level file of the mod (a relative path ending in `.sb`, its first startup model). Its static environment is drawn; the race's water, sun flare, people and animals are not. Optional |
+| `props` | the level's placed objects whose models are static (trees, huts, rocks); creatures and cars are left out |
+| `sky` | `color` = 0xRRGGBB, the clear colour; `texture` = a picture name: the mod's `Textures\<name>.png / .dds / .csi` or a game texture |
+| `fog` | `color`, `near`, `far` in metres (linear fog) |
+| `car` | the player's car on a turntable: the car the screen's preview shows (the garage's and Quick race's choice as it changes), else the chosen car. `yaw` degrees, `spin` degrees a second, `screens` = only on these screens (all when nil), `hidePreview` = the screens' own preview widget is not drawn |
+| `models` | prototypes by name (`Car1` .. `Car3` get the game's car look, `paint` 0 .. 3; any MODL of the database; with `file` a MODL of the mod's own `.sb`). `pos`, `rot` = {pitch, yaw, roll} degrees (or `yaw`), `scale`, `anim` = a sequence of the model by name or number (1 ..), `animSpeed`, `visible`, `path` = a closed loop of points the model drives round (upright, facing along it) at `speed` m/s, `id` = its name for `rc.menu3dModel`, `screens` = shown only on these screens / pages (all when nil). At most 64 |
+| `lights` | at most 16 point lights (or spot lights with `dir` and `cone`, the full angle in degrees), as `rc.addLight`: the colour x `intensity` (0 .. 16) at the place, fading out at `range` m |
+| `cameras` | one camera per menu screen, by the names of `onMenu` (`main`, `quickrace`, `garage`, `options`, `multiplayer`, `players`, `credits`, `ghost`, `championship`, `mods`, ...) and by the pages of `menu` (on the main menu the page's name; `exit` while the Exit question is up); `default` for the screens without one. `fov` = the vertical field of view in degrees (default 60); `via` = a point the eye's way bends towards (a quadratic curve). `clip = "<name>"` will play a camera clip exported from Blender instead of pos / target / fov when the camera clips' module is there (until then the camera's own pos / target / fov are used and a warning is logged). `clip = RCB.anim.cams["<name>"]`, a table in the RcCarsRe-Blender add-on's clip format (`fps`, `keys = {{x, y, z, tx, ty, tz, fov, roll}, ...}`), plays its keys as the camera, with the camera's `mode = "loop"` (default) / `"once"` / `"pingpong"` and `speed`; the camera glides to the clip as to any camera (the clips' roll and car-relative clips are not used in the menus; at most 8192 keys in all) |
+| `move` | the camera's move when the screen changes: `time` seconds (0 .. 10, default 1.2), `ease` |
+| `menu` | the main menu's pages: `pages = {<name> = {title =, items = {...}}}`, the first page `main`. A page's entries (at most 8) take the place of the main menu's eight buttons, in the game's own buttons (mouse, keys and pad as ever); the header shows the page's `title` (the game's "Main menu" when none). An entry: `text` (a string or a language table) and one of `page = "<name>"` (that page: the buttons slide out and the next page's slide in, the camera moves to the page's camera), `fn = function` (the mod's own, e.g. a tutorial start), `action = "<name>"`: the game's own button actions, so the screens behind them are the original ones: `quickrace`, `championship`, `ghost`, `players`, `multiplayer`, `options`, `mods`, `credits`, `exit` (the game's "Quit the game?" question), `garage` (as the Quick race's Garage button), `modsettings` (the scene's mod's Settings page, when it has `rc.options`), `host`, `join`, `twoplayers` (the Multiplayer screen and then its button), `options.video`, `options.advanced`, `options.sound`, `options.controls`, `options.input`, `options.cockpit`, `options.chat`, `options.visual` (the Options screen and then its tab), `back`. An entry is greyed out when the game's own button would be (Quick race and the garage without a player, the network ones with `NET_Init=0`). The small Exit button and Esc go back a page (it reads "Main menu" there); on the first page they are the game's Exit. `shots = true` keeps the main menu's track shots and car preview (default: hidden) |
+| `ui` | the menus' background pictures while the scene shows: `background` = the pictures under the widgets (alpha 0 .. 1, default 0: not drawn), `frame` = the same pictures over them (default 1), `beams` = the moving light beams (default false) |
+
+Further calls (only the scene's own mod):
+
+| Call | Meaning |
+|---|---|
+| `rc.menu3d(false)` | the mod's scene off |
+| `rc.menu3dCamera(screen | {pos, target, fov, via}, time)` | the camera moves there now (`time` nil: the scene's move time); it stays until the screen changes |
+| `rc.menu3dModel(id | index, {pos, rot, yaw, scale, visible, anim, animSpeed, speed})` | a placed model changed |
+| `rc.menu3dLight(index, {pos, color, intensity, range, dir, cone} | nil)` | a light set (index up to one past the last adds one) or removed |
+| `rc.menu3dInfo()` | `{active, showing, owner, screen, page, camera = {pos, target, fov, moving}, models, lights, race, lobby}` |
+
+Events: `onMenu3dFrame(dt)` - every frame while a scene shows (to every mod that has it);
+`onReload()` - see the hot reload below.
+
+The scene is loaded at the first menu frame after `rc.menu3d` (a level takes a moment), let go before a race and
+loaded again when the menus come back. Examples: `docs\modding\examples\menu3d_minimal` (two pages) and the extension
+mod's `scripts\lib\menu3d.lua` (pages Singleplayer, Multiplayer, Tutorial, Mods, Settings, Exit; switched off on its Settings page, Mods >
+Extension settings, whose default is its `config.ini` `[Menu3D] Menu3D`).
+
+The `level` is loaded as a race loads it (the race's own load steps and texture set) and drawn by the race's view
+draw: its water moves (waves, foam, coast strips, streams, waterfall mist, the sea's sound), the level's fog, sun
+flare, detail layers and ambient splashes are there. A scene's `fog = {...}` replaces the level's fog; without it
+the level's own is used. The level's game objects (people, animals, road cars) are not made in the menus.
+
+### The background race (`race = {...}`)
+
+`rc.menu3d{..., race = {track = 0, source = "demo", cars = 5, screens = {"main"}, shot = 6, blend = 1,
+shots = {"chase", "tv", "heli", "front", "tv"}, clips = {...}, engines = false, volume = -12}}`: cars race on the
+scene's level behind the given screens / pages (default: `main`) and a director camera follows them. The cars are the
+original game's: `source = "demo"` - the attract mode's demo race (`AIRace<track + 1>` `Demo1 .. 5`; recorded for
+tracks 0 Beach_1, 1 Country_3 and 8 Country_4, 228 s, then it starts again), `"ai"` - the track's AI racers (`AI1 .. 5`
+and their recorded laps). They replay their recordings: no physics, race logic, HUD, results, records or saves, and
+nothing counts as a race played. The scene's `level` must be the same track's. Shots: `chase` (behind the car on its
+way), `tv` (trackside on the car's way ahead), `heli` (above), `front` (ahead, looking back), `side`, `clip` (the
+next of `clips`: camera clips of the RcCarsRe-Blender add-on's format, `car = true` clips follow the car); each lasts
+`shot` seconds, mostly on the leader, now and then on the second and the third; a near shot glides over `blend`
+seconds, a far one is a cut in a short dip to black (also between the race and a page). The other pages keep their own
+cameras; the race goes on behind them, hidden. `engines = true`: the cars' engines (the game's `carAI_motor`) are
+heard, `volume` dB quieter; off by default, as in the original demo race. `rc.menu3dInfo().race` =
+`{cars, following, shot, shown}`. Interim: the wheels do not turn, no dust, traces or shadows of these cars.
+
+### The players' cars in the lobby (`lobby = {...}`)
+
+`rc.menu3d{..., lobby = {pos = {x, y, z}, yaw = 0, carYaw = 0, spacing = 1, scale = 1, screens = {"lobby"},
+labels = true, labelHeight = 0.35}}`: on the network lobby (`screens`, default `lobby`) every player of the session
+stands in a row: this machine's player at `pos`, the others beside it (to the right and the left in turn, `spacing`
+metres apart, the row along `yaw` degrees; `carYaw` is the cars' heading). Each car is the one that player picked in
+the lobby's Car setup (car, added car / body, paint or registered skin; the data the lobby already sends, as the race
+uses it): it changes as the player changes it, and a player joining or leaving fills or empties a place. An added car
+this machine does not have stands as the game's car it drives as. Above each car (`labelHeight` metres up): the player's
+name (`[HOST] ` for the host) in their chat colour and, right under it, the ready state (green READY, red NOT READY),
+live. Without the 3D menu the lobby is the original. The camera is the
+scene's `lobby` camera (`cameras = {lobby = {...}}`). `rc.menu3dInfo().lobby` = `{cars, shown}`.
+
+### Hot reload
+
+`RcCarsRe.ini [Mods] HotReload`: `auto` (default: with `-dev` only), `1` always, `0` never. Every loaded mod is
+watched while the game runs; each reload is logged (`Hot reload: ...`, `Lua [<mod>]: ...`):
+
+| What changed | What happens |
+|---|---|
+| scripts (`*.lua`, `*.json` such as `carparts.json`, `*.ini` / `*.txt` of the scripts) of a folder mod | that mod's scripts are loaded again. With an `onReload()` function the state is kept: what the mod registered is dropped (modes, cars, menu entries, tracks, weathers, sounds, HUD pictures, options, the menu scene), its entry scripts run again in the same state (globals stay: write `x = x or {}` for state to keep) and `onReload()` is called instead of `onLoad()` - call your setup from it. Without `onReload` the state is made anew (`onLoad`) |
+| a picture of a texture (`png`, `dds`, `csi`, ...) changed in place | that texture is read again and put on the hardware at once (menus and races); the scripts' HUD pictures are read again at their next use |
+| a scene file (`.sb`) | the menu scene is loaded again; a race level file is read at the next race start |
+| anything else (sounds, music, settings, data, fonts), a file added or removed, an archive (`.zip`) | the Mods screen's live reload (as Apply): in the menus at once; during a race it waits until the menus show |
+
+## 6f. Lights and object poses of the Blender add-on (1.26)
+
+(1.26) Older exes have neither `rc.addLight` nor `rc.objectPose` (check `if rc.addLight then` before use). With no
+mod calling them nothing changes in the game. The
+RcCarsRe-Blender add-on writes them for you (`scripts\track_<level>.lua`, `scripts\anim_<level>.lua`).
+
+| Call | What it does |
+|---|---|
+| `rc.addLight{level =, pos = {x, y, z}, color = 0xRRGGBB, intensity =, range =, dir = {x, y, z}, cone =}` | a light of a level (its file name without `.sb`), lit whenever that level runs: a point light, or with `dir` a spot light of `cone` degrees (the full angle, 1 .. 179). `color` x `intensity` (0 .. 16, default 1) is what it adds at its place, fading to nothing at `range` m (0.1 .. 200, default 5). By day the light is added over the level's own, at Night over the night's; no flicker, no shadows. Call it when the script loads; the same place again replaces a light. At most 64 lights of all mods. Returns `true` when kept |
+| `rc.objectPose(name, matrix)` | a level object (an instance by its name, as `rc.object`) placed by a 4 x 4 matrix of 16 numbers in the game's row form (x axis, y axis, z axis, place, each followed by 0, 0, 0, 1). Call it every frame to animate (the add-on's player does). A prop with its own physics may be moved again by it. Returns `true` when the race has that object |
 
 ## 7. Sandbox limits
 

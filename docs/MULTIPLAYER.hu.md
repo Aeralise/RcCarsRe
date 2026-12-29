@@ -87,10 +87,10 @@ ablakbeállítást (`RcCarsRe.instN.ini`: 960 x 540-es ablak; Display / Width / 
 
 ## Nevek
 
-- `[Modern] PlayerName=` - a neved a versenyekben, eredményekben, táblázatokban és hálózaton (legfeljebb 10 betű;
+- `[General] PlayerName=` - a neved a versenyekben, eredményekben, táblázatokban és hálózaton (legfeljebb 10 betű;
   üres = a profil neve). `PlayerName2=` az osztott képernyő 2. játékosáé. Csak megjelenített nevek: soha nem kerülnek
   profilba, RCCars.crs-be vagy szellemfájlba.
-- `[Modern] NetSessionName=` - az általad hostolt játék neve (üres = a Create game oldal neve).
+- `[Network] NetSessionName=` - az általad hostolt játék neve (üres = a Create game oldal neve).
 
 ## Chat
 
@@ -143,7 +143,7 @@ nincs hostolt játék. Ha a kliens-azonosító, a hwid, a macid vagy a cím egye
 kirúgást / kitiltást és a játék kezdetét / végét időponttal a `Logs\chat_<dátum>.log`-ba írja
 (`chat_<dátum>_inst<N>.log`). Neveket és rövid azonosítókat tartalmaz, címeket soha. A kliensek nem naplóznak.
 
-## RcCarsRe.ini kulcsok ([Modern])
+## RcCarsRe.ini kulcsok ([Network]; PlayerName: [General]; NetDiscord*: [Discord])
 
 | Kulcs | Alapérték | |
 |---|---|---|

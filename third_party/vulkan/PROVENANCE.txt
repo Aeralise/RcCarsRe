@@ -1,0 +1,4 @@
+Vulkan-Headers v1.4.350 (KhronosGroup), unmodified include\ and licences.
+Source: https://github.com/KhronosGroup/Vulkan-Headers/archive/refs/tags/v1.4.350.tar.gz
+SHA-256: 6dd105e5cc7ddab6e7b611ae2c1872740d1727557cc8bf9daf13d6de1e4b3999
+Licence: Apache-2.0 OR MIT (see LICENSE.md, LICENSES\). Downloaded 2026-11-16 with the user's approval.

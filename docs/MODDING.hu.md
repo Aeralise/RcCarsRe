@@ -4,7 +4,7 @@
 
 Az RcCarsRe (az RC Cars újraépített exe-je) modokat tud betölteni. Ezek olyan fájlok, amelyek a játék saját fájljait
 helyettesítik, a játék mappáinak érintése nélkül. Az eredeti játék nem támogat modokat; ez az újraépítés modern
-funkciója, amit a `RcCarsRe.ini [Modern] Mods=1` kapcsol (ez az alapértelmezés). `Mods=0` esetén, vagy ha nincs `mods`
+funkciója, amit a `RcCarsRe.ini [Mods] Mods=1` kapcsol (ez az alapértelmezés). `Mods=0` esetén, vagy ha nincs `mods`
 mappa, a játék pontosan azokat a fájlokat olvassa, amelyeket az eredeti.
 
 ## Hová kerülnek a modok
@@ -136,23 +136,23 @@ A betöltési sorrend egy lista, amelynek **a teteje a legfontosabb mod**: ha k�
 formátumában), a listában feljebb lévő mod fájlja kerül használatba. Egy modon belül a kért kiterjesztésű fájl nyer a
 többi formátum felett.
 
-1. `[Modern] ModOrder=A,B,C` (opcionális): ezek a modok kerülnek felülre, ebben a sorrendben: `A` nyer `B` felett,
+1. `[Mods] ModOrder=A,B,C` (opcionális): ezek a modok kerülnek felülre, ebben a sorrendben: `A` nyer `B` felett,
    `B` a `C` felett. (Változás 2026-11-15: korábban a későbbi név nyert.)
 2. A ModOrder-ben nem szereplő modok alájuk kerülnek, név szerint rendezve (kis- és nagybetű nem számít; közöttük a
    név szerinti első nyer). Azonos nevű mappa és zip: a mappa kerül előbbre.
-3. `[Modern] ModsDisabled=A,B` (opcionális): ezek a modok nem töltődnek be. Az `A` az A nevű mappát és zipet is
+3. `[Mods] ModsDisabled=A,B` (opcionális): ezek a modok nem töltődnek be. Az `A` az A nevű mappát és zipet is
    jelenti, az `A.zip` csak a zipet, az `A\` csak a mappát (ugyanezek a formák a ModOrder-ben is működnek).
 4. Ha egy azonos nevű mod mindkét mods mappában (az exe mellett és a játék mappájában) megvan, csak egyszer veszi,
    az exe mellettit.
 
 ## A Mods képernyő
 
-`[Modern] ModsMenu=1` esetén (ez az alapértelmezés) a főmenü „Demo play” pontja (a demóverseny még nincs
+`[Mods] ModsMenu=1` esetén (ez az alapértelmezés) a főmenü „Demo play” pontja (a demóverseny még nincs
 újraépítve) helyén a **Mods** áll (a játék nyelvén Modok / Моды / Mody). A képernyő minden talált modot listáz,
 betöltöttet és nem betöltöttet is, betöltési sorrendben (a felső nyer), a fájljai számával, azzal, hogy a játék hány
 fájlját cseréli, és egy piros `!` jellel, ha valamelyik fájlja nem dekódolható (a kiválasztott mod részletei a lista
 alatt látszanak, az okok a `game_dbg.log`-ban). Az első sorban a **Mods** az egész modtámogatást kapcsolja
-(`[Modern] Mods`).
+(`[Mods] Mods`).
 
 - Fel / le (vagy az egér) választ modot, PgUp / PgDn egy oldalt görget; balra / jobbra, Enter vagy Szóköz (a
   kontroller A gombja) be- vagy kikapcsolja;

@@ -1,0 +1,16 @@
+// Resources of the rebuilt RCCARS.exe. The icon is extracted from the original by tools\extract_icon.py and the
+// startup dialog from CRSGame20.dll by tools\extract_dialog.py (local only, like every game asset).
+#include <windows.h>
+
+// rccars.ico: the project's own icon (16 .. 256 px)
+101 ICON "rccars.ico"
+
+// (2026-11-20: the startup dialog 102 taken from CRSGame20.dll is gone: no part of the original's files is in the exe;
+// the file is kept in research\restored\removed\startup_dlg.rc)
+
+// modernisation: DPI awareness, Windows 10/11 compatibility
+1 24 "rccars.manifest"
+
+// internal stand-ins of files that exist nowhere (src\modern\placeholder.c; the project's own sound and model)
+301 RCDATA "easter\\error.wav"
+302 RCDATA "easter\\error.obj"
