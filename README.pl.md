@@ -10,21 +10,21 @@ od nowa z odtworzonego kodu źródłowego w C, aby gra działała na dzisiejszyc
 *Szybki wyścig w odbudowanym pliku wykonywalnym w rozdzielczości 2560 x 1440, z włączonymi cieniami i odbiciami
 w czasie rzeczywistym.*
 
-> To repozytorium zawiera ten opis i dokumentację; **wersja exe dla Windows** jest na stronie [Releases](https://github.com/FrankHUN88453/RcCarsRe/releases/latest).
-> Kod źródłowy nie jest publikowany, a żadna część oryginalnej gry nigdy nie zostanie tu opublikowana.
+> To repozytorium zawiera odtworzony kod źródłowy w C, ten opis i dokumentację; **wersja exe dla Windows** jest na stronie [Releases](https://github.com/FrankHUN88453/RcCarsRe/releases/latest).
+> Żadna część oryginalnej gry nigdy nie zostanie tu opublikowana.
 
 ## Pobieranie i instalacja (Windows)
 
-1. Pobierz `RcCarsRe.exe` i `openxr_loader.dll` z najnowszego [wydania](https://github.com/FrankHUN88453/RcCarsRe/releases/latest)
-   (DLL jest potrzebna tylko do VR, gra uruchamia się też bez niej).
-2. Skopiuj je do folderu RC Cars, obok oryginalnego `RCCARS.exe` (instalacja z DVD lub wydanie Steam).
+1. Pobierz `RcCarsRe.exe` z najnowszego [wydania](https://github.com/FrankHUN88453/RcCarsRe/releases/latest).
+2. Skopiuj go do folderu RC Cars, obok oryginalnego `RCCARS.exe` (instalacja z DVD lub wydanie Steam).
    Exe korzysta z danych gry z tego folderu; bez zainstalowanej gry nie działa.
 3. Uruchom `RcCarsRe.exe`. Przy pierwszym uruchomieniu zapisuje obok siebie `RcCarsRe.ini` ze wszystkimi opcjami i ich
    wartościami. (Można go też uruchomić z innego folderu: `-gamedir "<folder gry>"`.)
 
 Windows 10 / 11, 64 bity, karta graficzna z Direct3D 11. Exe nie jest podpisany cyfrowo, więc Windows SmartScreen
 może ostrzegać o nieznanym wydawcy. Sumy kontrolne: `SHA256SUMS.txt` w wydaniu; biblioteki
-zewnętrzne i ich licencje: `THIRD_PARTY_LICENSES.txt` w wydaniu. Oryginalny
+zewnętrzne i ich licencje: `THIRD_PARTY_LICENSES.txt` w wydaniu (w kodzie źródłowym każdy folder `third_party` ma
+własne pliki licencji). Oryginalny
 `RCCARS.exe` i twoje zapisy pozostają nietknięte; obu exe można używać obok siebie.
 
 ## Czym jest ten projekt
@@ -39,13 +39,16 @@ zewnętrzne i ich licencje: `THIRD_PARTY_LICENSES.txt` w wydaniu. Oryginalny
 
 ## Nowoczesne opcje
 
-- Renderer Direct3D 11 emulujący wywołania Direct3D 8 oryginału
+- Rysowanie gry w Direct3D 8 przeniesione na natywny renderer Direct3D 11
 - Natywna rozdzielczość, okno bez ramki, szerokoekranowe pole widzenia, skalowanie interfejsu i HUD
 - Wygładzanie krawędzi (MSAA / FXAA), filtrowanie anizotropowe, najlepsza jakość tekstur
 - Cienie w czasie rzeczywistym (kaskadowe mapy cieni) zamiast oryginalnych plam cienia
 - Odbicia w czasie rzeczywistym na samochodach i ładniejsze morze (odbicie lustrzane, efekt Fresnela,
   przejrzyste płycizny)
-- Ustawienia limitu klatek i VSync (bez ograniczenia do 64 kl./s), licznik FPS
+- Ustawienia limitu klatek i VSync (bez ograniczenia do 64 kl./s), licznik FPS; przy wyłączonym VSync liczba klatek
+  jest nieograniczona, nawet częstotliwością odświeżania (DXGI tearing)
+- Menu działają w 60 kl./s, a filmy wprowadzające w 30 kl./s; w wyścigu obowiązuje limit klatek ustawiony przez gracza
+- Przy pierwszym uruchomieniu domyślnie 1920 x 1080 w oknie bez ramki (dopasowane do monitora)
 - Czcionka menu w jakości HD, poprawki HUD dla szerokich ekranów
 - Okluzja otoczenia w przestrzeni ekranu (SSAO), punktowe światła w czasie rzeczywistym przy lampach i latarniach
 - 1280 x 800 (Steam Deck) i każda inna rozdzielczość; menu i HUD skalują się z oknem
@@ -53,9 +56,17 @@ zewnętrzne i ich licencje: `THIRD_PARTY_LICENSES.txt` w wydaniu. Oryginalny
   za strzałką GPS w wyścigu (żółty w menu), strzały odczuwalne przez haptykę DualSense;
   przy wyjściu pad wraca do ustawień domyślnych
 - Podzielony ekran dla dwóch graczy (klawiatura i mysz albo dwa pady), kamera sterowana myszą
-- VR przez OpenXR (SteamVR i inne), status w Discordzie w czterech językach
-- Pogoda w Quick race i wyścigach sieciowych (ustawia ją host): własna pogoda trasy, bezchmurnie, deszcz, burza,
-  mgła albo noc z księżycem, gwiazdami i światłami aut; tekstury emisyjne dla świateł namalowanych na aucie
+- Status w Discordzie w czterech językach (VR przez OpenXR i renderera Vulkan nie ma w exe wersji 0.4.0; ich opcje
+  są ignorowane)
+- Wiersz pogody w Quick race i wyścigach sieciowych (ustawia ją host); same rodzaje pogody pochodzą z modów.
+  Tekstury emisyjne dla świateł namalowanych na aucie
+- Nowości w 0.4.0, domyślnie wyłączone, włączane pojedynczo w `RcCarsRe.ini`: materiały z reliefem, ślady opon 3D, trawa
+  3D i gęstsze drzewa, sierść psów, światło odbite, smugi światła, świecące lampy, deszcz i śnieg 3D, kurz, dym i
+  chmury 3D (włączone wszystkie naraz wymagają mocnej karty graficznej)
+- DualSense: dźwięk uderzonych przedmiotów może wydobywać się z głośnika pada (`PadSpeaker=1`, tylko przez kabel USB)
+- Lua API 1.28 dla modów: własna scena 3D menu głównego moda (domyślnie wyłączona; `Menu3d=1` trzeba ręcznie dopisać
+  w sekcji `[Modern]` pliku `RcCarsRe.ini`), przeładowanie modów w locie z `-dev`, światła i animacja obiektów z
+  dodatku RcCarsRe-Blender
 
 ## Tryb wieloosobowy
 
@@ -64,6 +75,10 @@ Do sześciu graczy przez LAN, bezpośredni adres IP albo zaproszenie na Discordz
 lobby i w wyścigu jest czat, host ma polecenia serwera (kick, ban, say, trasa i liczba okrążeń), są też głosowania.
 Do testów na jednym PC można uruchomić dwie kopie. Jak to działa:
 [English](docs/MULTIPLAYER.md) | [Magyar](docs/MULTIPLAYER.hu.md) | [Русский](docs/MULTIPLAYER.ru.md) | [Polski](docs/MULTIPLAYER.pl.md).
+
+Gracze są widoczni pod swoją nazwą ze Steam, a w tabeli wyników także ze swoim obrazkiem ze Steam; bez Steam używane są
+nazwa i obrazek z profilu kampanii. Gra odczytuje je z plików klienta Steam na komputerze i wysyła tylko graczom tej
+sesji; `SteamProfile=0` to wyłącza. Wszyscy gracze potrzebują tej samej wersji RcCarsRe.
 
 ## Mody
 
@@ -106,9 +121,26 @@ hosta widzą wszyscy; zakupy w garażu nie są jeszcze gotowe.
 | Mistrzostwa z nagrodami pieniężnymi, profile graczy, zapisy w oryginalnym formacie | działa |
 | Garaż | ekrany działają, zakupy w toku |
 | Podzielony ekran dla dwóch graczy; kontrolery Xbox, PlayStation 4 i DualSense z wibracjami | działa |
-| VR (OpenXR), status w Discordzie | działa |
+| VR (OpenXR), status w Discordzie | Discord działa; VR nie ma w obecnym exe |
 | Tryb wieloosobowy: LAN, bezpośredni IP, zaproszenie na Discordzie, UPnP, czat, polecenia serwera i głosowania | działa (ruch uliczny, ludzie, psy, strażnicy, kraby, przedmioty i strzały hosta są synchronizowane) |
 | Obsługa modów (folder `mods`, menu Mody, skrypty Lua) | działa |
+
+## Budowanie ze źródeł
+
+W katalogu głównym repozytorium jest odtworzony kod źródłowy w C: `src`, `include`, `harness`, `res`, `third_party`
+(Lua, OpenXR SDK, SDL3, glslang, stb, dr_libs, pl_mpeg, volk, nagłówki Vulkan), `tools` i skrypty budowania.
+
+- Wymaga Visual Studio 2026 (18) Community z obciążeniem „Desktop development with C++”; skrypty wywołują jego
+  `vcvars64.bat` / `vcvars32.bat` w domyślnym miejscu instalacji.
+- `build_game.bat` buduje wydawany exe z natywnym rendererem Direct3D 11 (`out\RcCarsRe.exe`).
+- `build_vulkan.bat` buduje starszy exe emulujący Direct3D 8, z backendami Direct3D 11 / Vulkan i VR
+  (`out\RcCarsRe_vulkan.exe`; zachowany jako odniesienie).
+- `build.bat` buduje 32-bitowe środowisko testów porównawczych `out\difftest.exe`. Porównuje ono funkcje z
+  oryginalnym `RCCARS.exe`, więc potrzebuje zainstalowanej gry.
+- Więcej o kodzie źródłowym i testach (po angielsku): [README_tech.md](README_tech.md).
+
+Kod źródłowy jest rekonstrukcją na podstawie zachowania oryginału (utworem zależnym). Nie zawiera danych gry; do
+uruchomienia potrzebne są dane legalnie posiadanej kopii gry.
 
 ## Czego to repozytorium nie będzie zawierać
 

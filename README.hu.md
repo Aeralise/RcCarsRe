@@ -9,20 +9,21 @@ Az RcCarsRe egy rajongói projekt, amely a 2003-as **RC Cars** (Creat Studio) PC
 
 *Gyors verseny az újraépített exében 2560 x 1440-ben, bekapcsolt valós idejű árnyékkal és tükröződéssel.*
 
-> Ez a tároló ezt a leírást és a dokumentációt tartalmazza; az **exe Windowsos változata** a [Releases](https://github.com/FrankHUN88453/RcCarsRe/releases/latest) oldalon van.
-> Forráskód nincs közzétéve, és az eredeti játék semmilyen része nem kerül ide soha.
+> Ez a tároló a visszafejtett C forráskódot, ezt a leírást és a dokumentációt tartalmazza; az **exe Windowsos változata** a [Releases](https://github.com/FrankHUN88453/RcCarsRe/releases/latest) oldalon van.
+> Az eredeti játék semmilyen része nem kerül ide soha.
 
 ## Letöltés és telepítés (Windows)
 
-1. Töltsd le az `RcCarsRe.exe` és az `openxr_loader.dll` fájlt a legújabb [kiadásból](https://github.com/FrankHUN88453/RcCarsRe/releases/latest) (a DLL csak a VR-hez kell, nélküle is elindul a játék).
-2. Másold őket az RC Cars mappájába, az eredeti `RCCARS.exe` mellé (DVD-s telepítés vagy a Steames kiadás).
+1. Töltsd le az `RcCarsRe.exe` fájlt a legújabb [kiadásból](https://github.com/FrankHUN88453/RcCarsRe/releases/latest).
+2. Másold az RC Cars mappájába, az eredeti `RCCARS.exe` mellé (DVD-s telepítés vagy a Steames kiadás).
    Az exe ennek a mappának a játékadatait használja; telepített játék nélkül nem működik.
 3. Indítsd el az `RcCarsRe.exe`-t. Első indításkor maga mellé írja az `RcCarsRe.ini`-t, benne minden beállítással és
    értékeivel. (Más mappából is indítható: `-gamedir "<a játék mappája>"`.)
 
 Windows 10 / 11, 64 bites, Direct3D 11-et tudó videokártya. Az exe nincs digitálisan aláírva, ezért a Windows SmartScreen
 figyelmeztethet ismeretlen kiadóra. Ellenőrzőösszegek: a kiadás `SHA256SUMS.txt` fájlja; a felhasznált
-külső könyvtárak és licenceik: a kiadás `THIRD_PARTY_LICENSES.txt` fájlja. Az eredeti
+külső könyvtárak és licenceik: a kiadás `THIRD_PARTY_LICENSES.txt` fájlja (a forrásban minden `third_party` mappa
+a saját licencfájljait tartalmazza). Az eredeti
 `RCCARS.exe` és a mentéseid érintetlenek maradnak; a két exe egymás mellett is használható.
 
 ## Mi ez
@@ -37,12 +38,15 @@ külső könyvtárak és licenceik: a kiadás `THIRD_PARTY_LICENSES.txt` fájlja
 
 ## Modern beállítások
 
-- Direct3D 11 megjelenítő, amely az eredeti Direct3D 8 hívásait emulálja
+- A játék Direct3D 8-as rajzolása natív Direct3D 11 megjelenítőre átültetve
 - Natív felbontás, keret nélküli ablak, szélesvásznú látószög, a kezelőfelület és a HUD méretezése
 - Élsimítás (MSAA / FXAA), anizotróp szűrés, legjobb textúraminőség
 - Valós idejű árnyék (kaszkádos árnyéktérképek) az eredeti folt-árnyékok helyett
 - Valós idejű tükröződés az autókon és szebb tenger (tükörkép, nézőszögtől függő átlátszóság, átlátszó sekély víz)
-- Képkockasebesség-korlát és VSync beállítások (nincs 64 fps-es plafon), FPS-számláló
+- Képkockasebesség-korlát és VSync beállítások (nincs 64 fps-es plafon), FPS-számláló; kikapcsolt VSync mellett a
+  képkockasebesség korlátlan, a képfrissítés sem korlátozza (DXGI tearing)
+- A menük 60 fps-sel, az intróvideók 30 fps-sel futnak; a verseny a játékos képkockakorlátját használja
+- Első indításkor 1920 x 1080, keret nélküli ablak az alapértelmezés (a monitor méretéhez igazítva)
 - HD menübetűtípus, HUD-javítások szélesvásznú képernyőre
 - Képtérbeli környezeti takarás (SSAO), valós idejű pontfények a lámpáknál és lámpásoknál
 - 1280 x 800 (Steam Deck) és bármilyen más felbontás; a menük és a HUD az ablakkal méreteződnek
@@ -50,9 +54,17 @@ külső könyvtárak és licenceik: a kiadás `THIRD_PARTY_LICENSES.txt` fájlja
   fénycsík (a menükben sárga), a lövések érezhetők a DualSense haptikáján; kilépéskor a kontroller
   visszaáll
 - Osztott képernyő két játékosnak (billentyűzet és egér vagy két kontroller), egérrel irányított kamera
-- VR OpenXR-en keresztül (SteamVR és mások), Discord-állapot négy nyelven
-- Időjárás a Quick race-ben és a hálózati versenyeken (a host állítja be): a pálya sajátja, derült, eső, vihar, köd
-  vagy éjszaka holddal, csillagokkal és az autók lámpáival; emissziós textúrák az autóra festett lámpákhoz
+- Discord-állapot négy nyelven (a VR OpenXR-en keresztül és a Vulkan megjelenítő nincs benne a 0.4.0 exéjében; a
+  beállításaikat figyelmen kívül hagyja)
+- Időjárás sor a Quick race-ben és a hálózati versenyeken (a host állítja be); magukat az időjárásokat modok adják.
+  Emissziós textúrák az autóra festett lámpákhoz
+- Új a 0.4.0-ban, alapból kikapcsolva, az `RcCarsRe.ini`-ben egyenként kapcsolható: domború anyagok, 3D keréknyomok, 3D
+  fű és dúsabb fák, szőr a kutyáknak, visszaverődő fény, fénysugarak, világító lámpák, 3D eső és hó, 3D por, füst és
+  felhők (mindet bekapcsolva erős videokártya kell hozzájuk)
+- DualSense: aminek nekimész, annak a hangja a kontroller hangszórójából is szólhat (`PadSpeaker=1`, csak USB-kábellel)
+- 1.28-es Lua API a modokhoz: a mod saját 3D-s főmenü-jelenete (alapból kikapcsolva; az `RcCarsRe.ini` `[Modern]`
+  részébe kézzel kell beírni: `Menu3d=1`), a modok újratöltése futás közben `-dev` kapcsolóval, fények és
+  tárgyanimációk az RcCarsRe-Blender bővítményből
 
 ## Többjátékos mód
 
@@ -61,6 +73,10 @@ DirectPlay, az eredeti exe-vel nem játszható együtt). A host UPnP-vel nyit po
 a versenyben is van chat, a hostnak szerverparancsai (kick, ban, say, pálya és körszám) vannak, és lehet szavazni.
 Teszteléshez két példány is futhat egy gépen. Hogyan működik:
 [English](docs/MULTIPLAYER.md) | [Magyar](docs/MULTIPLAYER.hu.md) | [Русский](docs/MULTIPLAYER.ru.md) | [Polski](docs/MULTIPLAYER.pl.md).
+
+A játékosok a Steam-nevükkel látszanak, az eredménytáblán a Steam-képükkel is; Steam nélkül a kampány profiljának neve
+és képe jelenik meg. A játék ezeket a gépen lévő Steam kliens fájljaiból olvassa, és csak a játékmenet játékosainak
+küldi el; a `SteamProfile=0` kikapcsolja. Mindenkinek ugyanaz az RcCarsRe verzió kell.
 
 ## Modok
 
@@ -103,9 +119,26 @@ látja; a garázsban vásárlás még nem kész.
 | Bajnokság pénzdíjakkal, játékosprofilok, mentés az eredeti formátumban | működik |
 | Garázs | a képernyők működnek, a vásárlás folyamatban |
 | Osztott képernyő két játékosnak; Xbox, PlayStation 4 és DualSense kontrollerek rezgéssel | működik |
-| VR (OpenXR), Discord-állapot | működik |
+| VR (OpenXR), Discord-állapot | a Discord működik; a VR nincs benne a mostani exében |
 | Hálózati többjátékos mód: LAN, közvetlen IP, Discord-meghívás, UPnP, chat, szerverparancsok és szavazás | működik (a host forgalma, emberei, kutyái, őrei, rákjai, tárgyai és lövései szinkronban) |
 | Modtámogatás (`mods` mappa, Modok menü, Lua szkriptek) | működik |
+
+## Fordítás forrásból
+
+A tároló gyökerében van a visszafejtett C forráskód: `src`, `include`, `harness`, `res`, `third_party` (Lua, az
+OpenXR SDK, SDL3, glslang, stb, dr_libs, pl_mpeg, volk, a Vulkan fejlécek), `tools` és a fordítószkriptek.
+
+- Kell hozzá a Visual Studio 2026 (18) Community a „Desktop development with C++” munkaterheléssel; a szkriptek az
+  alapértelmezett telepítési helyen hívják a `vcvars64.bat` / `vcvars32.bat` fájlt.
+- `build_game.bat`: a kiadott exét fordítja, a natív Direct3D 11 megjelenítővel (`out\RcCarsRe.exe`).
+- `build_vulkan.bat`: a régebbi, Direct3D 8-at emuláló exét fordítja a Direct3D 11 / Vulkan háttérrel és VR-rel
+  (`out\RcCarsRe_vulkan.exe`; referenciának megtartva).
+- `build.bat`: a 32 bites összehasonlító tesztkörnyezetet fordítja (`out\difftest.exe`). Ez függvényeket vet össze
+  az eredeti `RCCARS.exe`-vel, ezért telepített játék kell hozzá.
+- Bővebben a forrásról és a tesztekről (angolul): [README_tech.md](README_tech.md).
+
+A forráskód az eredeti viselkedéséből készült rekonstrukció (származékos mű). Játékadatot nem tartalmaz; a
+futtatásához egy jogtisztán birtokolt játékpéldány adatai kellenek.
 
 ## Amit ez a tároló nem fog tartalmazni
 
