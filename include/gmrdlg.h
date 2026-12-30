@@ -12,6 +12,9 @@ int gmrMessageBox(GMPGROUP *g, UINT_PTR text, UINT_PTR yes, UINT_PTR no, int yes
 /* (modern, 2026-12-10) the top screen is the message box asked with text 	ext (chat.c: the race's chat shows over
  * the network start's sync box) */
 int gmrMessageBoxTopIs(UINT_PTR text);
+/* Literal text, with the result delivered to the caller instead of sending 0x266 to the menu underneath.
+ * The result storage must outlive the box. 0 pending, 1 yes, -1 no, -2 dismissed externally. */
+GMPGROUP *gmrMessageBoxResult(const char *text, const char *yes, const char *no, int *result);
 /* (modern, 2026-12-10) the next gmrMessageBox is not drawn and makes no sound (its wait, answer and Esc stay) */
 void gmrMessageBoxHidden(void);
 GMPPROC gmrDialogHandler(GMPGROUP *g);  /* rebuild only (modern Lua onMenu): a dialog screen's handler, NULL */

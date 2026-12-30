@@ -265,6 +265,7 @@ typedef struct MSGBOX {             /* 0x20 bytes */
     float time;                     /* +0x18 */
     int yesChosen;                  /* +0x1c */
     int hidden;                     /* (modern: not drawn, gmrMessageBoxHidden) */
+    int *result;                    /* optional deferred answer for a script */
 } MSGBOX;
 
 typedef struct MSGBUTTON {          /* 0x28 bytes */
@@ -440,7 +441,10 @@ static int boxInit(GMPGROUP *g, const MSGBOX *init)
     r2dFromScreen(r, f);
     gmpSetRect(a, f);
     gmrStaticSetStyle(a, g_fontSmash20, 0x110001, 0xffffffffu, 0);
-    gmrStaticSetText(a, init->text);
+    if (init->result)
+        gmrStaticSetText(a, (UINT_PTR)"%s", (const char *)init->text);
+    else
+        gmrStaticSetText(a, init->text);
     r[3] = cy - uiPx(28.0f);
     r[1] = r[3] - uiPx(36.0f);
     a = gmpGroupCreateMember(g, GMR_MBB, 0x8fd, 0x2006);
@@ -507,6 +511,8 @@ static int boxProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *sel
         return 1;
     case GMP_TERM_DIALOG:
         if (g && m) {
+            if (m->result && !*m->result)
+                *m->result = -2;
             memFree(m);
             g->user = NULL;
         }
@@ -521,8 +527,11 @@ static int boxProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *sel
         } else if (m->state == 2 && (m->time -= g_gmp.dt) < 0.0f) {
             int id = m->yesId, yes = m->yesChosen;
             GMPGROUP *owner = m->owner;
+            if (m->result)
+                *m->result = yes ? 1 : -1;
             gmpPopScreen(g, 1, 1, 1);
-            gmpGroupSendMsg(owner, 0x266, yes ? &id : NULL, NULL);
+            if (owner)
+                gmpGroupSendMsg(owner, 0x266, yes ? &id : NULL, NULL);
             return 1;
         }
         if (m->hidden)              /* (modern: nothing drawn, its members neither) */
@@ -572,8 +581,7 @@ int gmrMessageBoxTopIs(UINT_PTR text)
     return m && m->text == text && s_openBox == gmpGetTopScreen();
 }
 
-/* @ 0x4cb930  a message box over the screen g: text, first button (answer id), second button (none: 0) */
-int gmrMessageBox(GMPGROUP *g, UINT_PTR text, UINT_PTR yes, UINT_PTR no, int yesId)
+static GMPGROUP *showBox(GMPGROUP *g, UINT_PTR text, UINT_PTR yes, UINT_PTR no, int yesId, int *result)
 {
     MSGBOX init;
     memset(&init, 0, sizeof(init));
@@ -582,6 +590,7 @@ int gmrMessageBox(GMPGROUP *g, UINT_PTR text, UINT_PTR yes, UINT_PTR no, int yes
     init.no = no;
     init.yesId = yesId;
     init.owner = g;
+    init.result = result;
     init.hidden = s_hideNext;
     s_hideNext = 0;
     s_boxTex = texFind("messagebox");
@@ -589,5 +598,17 @@ int gmrMessageBox(GMPGROUP *g, UINT_PTR text, UINT_PTR yes, UINT_PTR no, int yes
         gmsiSetMode(1);
         gmrPlaySound(no ? 6 : 7, 0x8fc);        /* a question, or an error with one button */
     }
-    return gmpPushScreen(boxProc, &init, GMPS_IDLE) != NULL;
+    return gmpPushScreen(boxProc, &init, GMPS_IDLE);
+}
+
+/* @ 0x4cb930  a message box over the screen g: text, first button (answer id), second button (none: 0) */
+int gmrMessageBox(GMPGROUP *g, UINT_PTR text, UINT_PTR yes, UINT_PTR no, int yesId)
+{
+    return showBox(g, text, yes, no, yesId, NULL) != NULL;
+}
+
+GMPGROUP *gmrMessageBoxResult(const char *text, const char *yes, const char *no, int *result)
+{
+    *result = 0;
+    return showBox(NULL, (UINT_PTR)text, yes ? (UINT_PTR)yes : 0x2710, (UINT_PTR)no, 0, result);
 }

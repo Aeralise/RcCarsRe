@@ -10,7 +10,7 @@ Scripts cannot change the race, the cars or the game's files, with one exception
 (chapter 6, API 1.4) runs the rules of its own races (single player, and since API 1.5 network races too).
 
 The language is [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, MIT licence, see
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.29** (`RcCarsRe.exe`). The 0.4.0 exe is
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.30** (`RcCarsRe.exe`). The 0.4.0 exe is
 Direct3D 11 only, without VR (OpenXR) or Vulkan: the VR notes below apply only to builds that have VR.
 
 ## 1. Overview
@@ -64,7 +64,7 @@ Define these as global functions. All are optional.
 | Event | When |
 |---|---|
 | `onLoad()` | after the mod's entry scripts were loaded |
-| `onMenu(name)` | the top screen changed: `main`, `options`, `quickrace`, `multiplayer`, `twoplayers`, `twosetup`, `players`, `newplayer`, `credits`, `ghost`, `garage`, `championship`, `champwin`, `mods`, `modsettings`, `pause`, (1.22) `lobby`, `nethost`, `netjoin` (the network game's pages), `race`, `results`, `none`, `other` |
+| `onMenu(name)` | the top screen changed: `main`, `options`, `quickrace`, `multiplayer`, `twoplayers`, `twosetup`, `players`, `newplayer`, `credits`, `ghost`, `garage`, `championship`, `champwin`, `mods`, `modsettings`, `modpage`, `pause`, (1.22) `lobby`, `nethost`, `netjoin` (the network game's pages), `race`, `results`, `none`, `other` |
 | `onRaceStart(info)` | at GO; `info` is the table of `rc.race()` |
 | `onFrame(dt)` | every frame (menus too); `dt` = frame time in seconds |
 | `onLap(car, lap, lapTime)` | a car finished lap number `lap` in `lapTime` seconds |
@@ -87,6 +87,7 @@ Define these as global functions. All are optional.
 | `onChat(name, text)` | (1.1) a network chat line arrived (your own lines too); `name` = the sender, `""` for server and game lines. Read only |
 | `onCountdown(n)` | (1.1) the race's countdown, at the same moment as its numbers and beeps: `n` = 3, 2, 1, and 0 at GO |
 | `onProfile(event, name)` | (1.29) `event` = `"created"` (the player screen made a new profile) or `"newchampionship"` ("New championship" was confirmed and the profile starts again); `name` = the profile's name. After the change took effect; a cancelled name or a declined question gives no event. Every build has it, also those whose `rc.version` is `"1.25"`: check `rc.events` |
+| `onCareer()` | (1.30) the current profile or a value of `rc.career()` changed; at most once a frame. In every build, as `onProfile` |
 
 `car` is the car's number, 1 .. `rc.race().cars`. `results` is a list in place order; each entry has `car`,
 `place`, `finished`, `time`, `bestLap` (missing when none), `lap`, `name`.
@@ -108,7 +109,7 @@ For a function, check the function itself (`if rc.addLight then`).
 
 | Function | Returns |
 |---|---|
-| `rc.version` | the API version string: `"1.29"` in `RcCarsRe.exe`, `"1.25"` in the builds without the native Direct3D 11 renderer (Vulkan / VR, Linux). Those lack the functions and events of 1.26 and 1.27, and most of the rain and snow fields of 1.28 have no effect there; `onProfile` and `rc.events` (1.29) are in every build |
+| `rc.version` | the API version string: `"1.30"` in `RcCarsRe.exe`, `"1.25"` in the builds without the native Direct3D 11 renderer (Vulkan / VR, Linux). Those lack the functions and events of 1.26 and 1.27, and most of the rain and snow fields of 1.28 have no effect there; what 1.29 and 1.30 added is in every build |
 | `rc.events` | (1.29) the events this exe calls, as a set: `{onLoad = true, onLap = true, ...}`, with the game mode events of chapter 6. An event it does not call is `nil`, e.g. `rc.events.onMenu3dFrame` without the native renderer |
 | `rc.modName` | the mod's name |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = the HUD's race timer in seconds (-1 before GO). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (player 1 finished), `results` |
@@ -627,10 +628,64 @@ end
 
 | Function | Description |
 |---|---|
-| `rc.registerMenu{id =, name =, onSelect =}` | adds a button to the main menu, between Mods and Credits. `name` is a text or a language table; `onSelect` runs when the button is pressed. The menu has room for two such buttons in all (over every mod); a third is left out with a warning and the call returns `false`. With an entry the menu's buttons move a little closer together |
+| `rc.registerMenu{id =, name =, screen =, onSelect =}` | adds a button to the main menu, between Mods and Credits, or (1.30) with `screen = "championship"` to the Championship screen, which has room for one such button over every mod. Older exes ignore `screen` and use the main menu. `name` is a text or a language table; `onSelect` runs when the button is pressed. The main menu has room for two such buttons in all (over every mod); a third is left out with a warning and the call returns `false`. With an entry the menu's buttons move a little closer together |
 | `rc.startRace{track =, car =, laps =, mode =, paint =}` | starts a Quick race from the menus. `track`: one of the game's ten (`"beach_1"` .. `"country_4"`, the display name, or 1 .. 10); `car`: 1 .. 3, `"Overkill"` / `"Buggy"` / `"Warhammer"`, or the id of an added car or body (default: the player's car); `laps`: the lap count; `mode`: the id of a game mode registered with `rc.registerMode` (default: a plain race). Returns `true` when the start is queued (it happens within a second), or `false` and a reason (a race is running, a network game, no player chosen) (1.14) `paint`: the car's / body's paint, 1 .. as the Quick race's skin chooser counts them (default: the player's own choice). |
 | `rc.leaveRace()` | (1.14) leaves the race as the pause menu's *Quit* does (nothing saved), at the start of the next frame; then the menu comes back (`onMenu`). Single player races only; `false` when not in such a race |
 | `rc.addSpin(car, x, y, z)` | changes the car's angular velocity by that much (rad/s about the world's axes), e.g. to let the player turn the car in the air. Only a car with its own physics (the players'), not in a network race; returns `true` when done |
+
+### Mod pages and career data (1.30)
+
+[The Route example](examples/zz_pagetest/scripts/main.lua) uses the normal menu widgets and works with the keyboard,
+mouse, wheel and gamepad. It works with `Menu3d` off. HUD drawing still works above the page.
+
+```lua
+rc.registerPage{
+  id = "route", title = {en = "Route", pl = "Trasa"},
+  items = {
+    {id = "note", type = "text", text = "Pick a step"},
+    {id = "steps", type = "list", selected = 1,
+     columns = {{text = "Step", width = 0.7}, {text = "Cash", width = 0.3, align = "right"}},
+     rows = {{cells = {"Surf", "150"}}, {cells = {"Engine", "-10"}, color = 0xff6060}}},
+    {id = "car", type = "choice", text = "Car", values = {"Overkill", "Buggy"}, value = 1},
+    {id = "hits", type = "slider", text = "Hits", min = 0, max = 25, step = 1, value = 3},
+  },
+  buttons = {{id = "done", text = "Done"}},
+  onPress = function(id) if id == "done" then rc.closePage() end end,
+  onSelect = function(id, row) rc.updatePage("route", "note", {text = "Step " .. row}) end,
+  onChange = function(id, value) rc.log(id .. "=" .. value) end,
+  onBack = function() return false end,
+}
+rc.registerMenu{id = "route", name = "Route", screen = "championship",
+                onSelect = function() rc.openPage("route") end}
+```
+
+- `rc.registerPage{...}` defines or replaces a page in the calling mod. IDs use 1–31 ASCII letters, digits, dots,
+  dashes or underscores. Item and button IDs must be unique within a page. Use up to eight items and eight buttons.
+  The list takes the remaining height. One list can have 100 rows and six columns. Column widths are relative,
+  with `align` set to `left`, `center` or `right`. Row `color` is optional RGB. Use plain strings of up to 63
+  characters for cells. Titles, labels and choice values accept strings or language tables. A choice has 1–32
+  values. Sliders use integers and allow up to 1,000 steps. Texts have at most 63 characters in titles, column titles,
+  choice values and the labels of choices and sliders, 127 on the page's buttons and 255 in `text` items. Exceeding a
+  limit raises a Lua error.
+- `rc.registerMenu` defaults to the main menu. All mods share one extra `screen = "championship"` slot.
+  `rc.openPage(id)` stacks up to eight different pages over a menu. `rc.closePage()` closes your top page.
+  `rc.messageBox{text = "...", yes = "Yes", no = "No", onAnswer = function(yes) ... end}` passes a boolean.
+  Omit `no` for one button. The text has at most 255 characters, `yes` and `no` 29. Screen changes run after the
+  callback returns. Request one at a time. These calls
+  return `false` when unavailable, including during loading, a race or a message box, or for an unknown page.
+- `onPress(id)` handles buttons and Enter or double-click on a list row. `onSelect(id, row)` reports a new row.
+  `onChange(id, value)` reports a choice index or slider value. Rows and choices start at 1. OK, Back and Esc call
+  `onBack()`. Only returning `true` keeps the page open. Errors use the normal script budget. Reloading or
+  disabling a script dismisses its pages and questions.
+- `rc.updatePage(pageId, itemId, fields)` changes an item or button even on a closed page. Try `{disabled = true}`,
+  `{text = "..."}`, `{value = 2}` or `{rows = rows, selected = 4}`. Updates keep focus and scroll where possible
+  and never trigger selection or change callbacks. Without `selected`, the current index stays or moves to the
+  last remaining row. Register the page again to change its structure.
+- `rc.career()` returns `nil` without a profile or a fresh copy with `name`, `cash`, `points`, `car` (1–3),
+  `cars[1..3]` and `places[1..10]`. Each car has `owned` (boolean) and `booster`, `engine`, `tires` (0–3).
+  Places are the best Championship finishes, with 1 for a win and `nil` for an unraced event. Read the copy again
+  in `onCareer()`. Several changes in one frame give one event. Use `onProfile` for a confirmed championship reset
+  even when the values stay the same.
 
 ### Added tracks (1.10)
 
@@ -885,6 +940,8 @@ RcCarsRe-Blender add-on writes them for you (`scripts\track_<level>.lua`, `scrip
 - `zz_optstest`: a Settings page test: 25 options (sliders, switches, choices) on a page longer than the
   screen (scroll bar, wheel, PgUp / PgDn); it logs every change (`onOptionChanged`) and reads values with
   `rc.setting`. A starting point for a mod's own options.
+- `zz_pagetest`: a menu page test (API 1.30): a list of 100 rows, a choice, a slider, a second page and a question, opened
+  from the main menu or the Championship screen; it logs every change.
 - `custom_track`: a track of your own made in Blender (a flat field, checkpoints, the start, an AI opponent, an HDRI
   sky) and the guide to making one with the RC Cars Track Editor add-on; its README says how to build it.
 

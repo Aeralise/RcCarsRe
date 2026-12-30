@@ -10,7 +10,7 @@ oraz przechowywać własne ustawienia i statystyki. Skrypty nie mogą zmieniać 
 wyjątkiem: skrypt trybu gry (rozdział 6, API 1.4) prowadzi zasady własnych wyścigów (na razie w grze jednoosobowej).
 
 Językiem jest [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, licencja MIT, zob.
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ta strona opisuje wersję API **1.27** (`RcCarsRe.exe`). Exe w wersji 0.4.0
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ta strona opisuje wersję API **1.30** (`RcCarsRe.exe`). Exe w wersji 0.4.0
 działa tylko na Direct3D 11, bez VR (OpenXR) i Vulkana: uwagi o VR poniżej dotyczą tylko kompilacji z VR.
 
 ## 1. Przegląd
@@ -63,7 +63,7 @@ Zdefiniuj je jako funkcje globalne. Wszystkie są opcjonalne.
 | Zdarzenie | Kiedy |
 |---|---|
 | `onLoad()` | po załadowaniu skryptów wejściowych moda |
-| `onMenu(name)` | zmienił się górny ekran: `main`, `options`, `quickrace`, `multiplayer`, `twoplayers`, `twosetup`, `players`, `newplayer`, `credits`, `ghost`, `garage`, `championship`, `champwin`, `mods`, `modsettings`, `pause`, `lobby`, `nethost`, `netjoin`, `race`, `results`, `none`, `other` |
+| `onMenu(name)` | zmienił się górny ekran: `main`, `options`, `quickrace`, `multiplayer`, `twoplayers`, `twosetup`, `players`, `newplayer`, `credits`, `ghost`, `garage`, `championship`, `champwin`, `mods`, `modsettings`, `modpage`, `pause`, `lobby`, `nethost`, `netjoin`, `race`, `results`, `none`, `other` |
 | `onRaceStart(info)` | na starcie (GO); `info` to tabela `rc.race()` |
 | `onFrame(dt)` | w każdej klatce (także w menu); `dt` = czas klatki w sekundach |
 | `onLap(car, lap, lapTime)` | samochód ukończył okrążenie numer `lap` w `lapTime` sekund |
@@ -85,6 +85,8 @@ Zdefiniuj je jako funkcje globalne. Wszystkie są opcjonalne.
 | `onResume()` | (1.1) wyścig toczy się dalej po pauzie |
 | `onChat(name, text)` | (1.1) przyszedł wiersz czatu sieciowego (także twoje własne); `name` = nadawca, `""` dla wierszy serwera i gry. Tylko do odczytu |
 | `onCountdown(n)` | (1.1) odliczanie wyścigu, w tej samej chwili co cyfry i sygnały: `n` = 3, 2, 1 oraz 0 przy GO |
+| `onProfile(event, name)` | (1.29) `event` = `"created"` (na ekranie graczy utworzono nowy profil) lub `"newchampionship"` (potwierdzono „Nowe mistrzostwa” i profil zaczyna od nowa); `name` = nazwa profilu. Po wejściu zmiany w życie; anulowanie nazwy lub odmowa w pytaniu nie daje zdarzenia. Jest w każdej kompilacji, także w tych, w których `rc.version` to `"1.25"`; sprawdzenie: `rc.events and rc.events.onProfile` |
+| `onCareer()` | (1.30) zmienił się bieżący profil lub któraś z wartości `rc.career()`; najwyżej raz na klatkę. Jest w każdej kompilacji, jak `onProfile` |
 
 `car` to numer samochodu, 1 .. `rc.race().cars`. `results` to lista w kolejności miejsc; każdy element ma `car`,
 `place`, `finished`, `time`, `bestLap` (brak, jeśli nie było), `lap`, `name`.
@@ -95,7 +97,7 @@ Zdefiniuj je jako funkcje globalne. Wszystkie są opcjonalne.
 
 | Funkcja | Zwraca |
 |---|---|
-| `rc.version` | wersja API (`"1.27"`) |
+| `rc.version` | wersja API (`"1.30"`) |
 | `rc.modName` | nazwa moda |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = zegar wyścigu z HUD w sekundach (-1 przed startem). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (gracz 1 dojechał), `results` |
 | `rc.checkpoint(n)` | (1.18) punkt kontrolny `n` trasy (1 = `cp_1`, linia startu/mety; ten sam numer co `index` w `onCheckpoint`) jako `{index, name, x, y, z, distance}`: `name` = nazwa znacznika (`"cp_2"`), `x, y, z` = jego miejsce w tych samych współrzędnych świata co w `rc.car`, `distance` = metry wzdłuż trasy od `cp_1`. `nil` poza wyścigiem lub dla numeru, którego trasa nie ma; ich liczba to `rc.race().checkpoints`. Tryb gry z `checkpoints = false` też je ma, tylko ich nie używa |
@@ -620,6 +622,42 @@ end
 | `rc.startRace{track =, car =, laps =, mode =, paint =}` | uruchamia Szybki wyścig z menu. `track`: jedna z dziesięciu tras gry (`"beach_1"` .. `"country_4"`, wyświetlana nazwa lub 1 .. 10); `car`: 1 .. 3, `"Overkill"` / `"Buggy"` / `"Warhammer"` albo identyfikator dodanego samochodu lub karoserii (domyślnie: samochód gracza); `laps`: liczba okrążeń; `mode`: identyfikator trybu zarejestrowanego przez `rc.registerMode` (domyślnie: zwykły wyścig). Zwraca `true`, gdy start trafił do kolejki (następuje w ciągu sekundy), w przeciwnym razie `false` i powód (trwa wyścig, gra sieciowa, nie wybrano gracza) (1.14) `paint`: lakier samochodu / karoserii, od 1, tak jak liczy go wybór skórki Szybkiego wyścigu (domyślnie: wybór gracza). |
 | `rc.leaveRace()` | (1.14) opuszcza wyścig tak jak *Wyjście* w menu pauzy (nic nie jest zapisywane), na początku następnej klatki; potem wraca menu (`onMenu`). Tylko wyścigi jednego gracza; `false`, gdy nie w takim wyścigu |
 | `rc.addSpin(car, x, y, z)` | zmienia prędkość kątową samochodu o tę wartość (rad/s wokół osi świata), np. żeby gracz mógł obracać samochód w powietrzu. Tylko dla samochodu z własną fizyką (samochody graczy), nie w wyścigu sieciowym; zwraca `true`, gdy wykonano |
+
+### Strony modów i dane kariery (1.30)
+
+[Przykładowa trasa](examples/zz_pagetest/scripts/main.lua) korzysta z elementów menu gry. Działają klawiatura,
+mysz, kółko i pad. Można rysować HUD nad stroną. Opcja `Menu3d` może pozostać wyłączona.
+
+- `rc.registerPage{id =, title =, items = {...}, buttons = {...}, onPress =, onSelect =, onChange =, onBack =}`
+  tworzy lub zastępuje stronę danego moda. Identyfikator zawiera od 1 do 31 liter ASCII, cyfr, kropek, myślników
+  lub podkreśleń. Elementy i przyciski jednej strony muszą mieć różne `id`. Limit wynosi osiem elementów
+  i osiem przycisków. Tytuły, etykiety i opcje mogą być napisami lub tabelami językowymi.
+- Elementy mają pola `id`, `type`, `text` i opcjonalnie `disabled`. Typ `text` wyświetla napis, `choice` ma
+  `values` (1–32 opcje) i `value` (indeks od 1), a `slider` ma całkowite `min`, `max`, `step`, `value`
+  i najwyżej 1000 kroków. Jedna lista `list` zajmuje resztę miejsca. Ma do sześciu kolumn
+  `columns = {{text = "Kasa", width = 0.3, align = "right"}}` i 100 wierszy
+  `rows = {{cells = {"150"}, color = 0xff6060}}`. Szerokości są względne, wyrównanie to `left`, `center`
+  lub `right`. Komórki to zwykłe napisy do 63 znaków. Kolor RGB jest opcjonalny. Przekroczenie limitu powoduje błąd Lua.
+- `rc.registerMenu{id = "route", name = "Trasa", screen = "championship", onSelect = function() rc.openPage("route") end}`
+  dodaje przycisk w mistrzostwach. Wszystkie mody mają tam jedno wspólne miejsce, niezależne od dwóch miejsc
+  w menu głównym. Bez `screen` przycisk trafia do menu głównego.
+- `rc.openPage(id)` otwiera stronę nad menu lub inną stroną (do ośmiu różnych stron). `rc.closePage()` zamyka
+  wierzchnią stronę tego moda. `rc.messageBox{text = "...", yes = "Tak", no = "Nie", onAnswer = function(yes) ... end}`
+  przekazuje wynik logiczny. Pomiń `no`, aby pokazać jeden przycisk. Zmiany ekranu następują po powrocie z funkcji.
+  Można zlecić jedną naraz. Wywołania zwracają `false`, gdy są niedostępne, np. podczas wyścigu, ładowania,
+  otwartego okna komunikatu lub dla nieznanej strony.
+- `onPress(id)` obsługuje przycisk, Enter lub podwójne kliknięcie wiersza. `onSelect(id, row)` podaje numer
+  nowego wiersza od 1. `onChange(id, value)` podaje indeks opcji lub wartość suwaka. OK, Wstecz i Esc wywołują
+  `onBack()`. Tylko `true` zatrzymuje stronę. Przeładowanie lub wyłączenie skryptu zamyka jego strony i okna.
+- `rc.updatePage(pageId, itemId, fields)` aktualizuje element albo przycisk również na zamkniętej stronie.
+  Przykładowe pola to `{text = "..."}`, `{value = 2}`, `{disabled = true}`, `{rows = rows, selected = 4}`.
+  Aktualizacja zachowuje fokus i przewinięcie, jeśli to możliwe, i nie wywołuje `onChange` ani `onSelect`.
+  Bez `selected` wybrany pozostaje ten sam numer wiersza lub ostatni dostępny wiersz.
+- `rc.career()` zwraca `nil` bez profilu albo kopię pól `name`, `cash` (gotówka), `points` (punkty), `car` (1–3),
+  `cars[1..3]` i `places[1..10]`. Samochód ma pole logiczne `owned` oraz poziomy `booster`, `engine`, `tires` (0–3).
+  Miejsce to najlepszy wynik w mistrzostwach, 1 oznacza zwycięstwo, a `nil` brak startu. Po zmianie profilu lub
+  danych `onCareer()` uruchamia się raz na klatkę ze zmianami. Odczytaj wtedy nową kopię. `onProfile` osobno
+  zgłasza potwierdzenie nowych mistrzostw, również przy niezmienionych danych.
 
 ### Dodane trasy (1.10)
 
