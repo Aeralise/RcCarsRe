@@ -10,7 +10,7 @@ Scripts cannot change the race, the cars or the game's files, with one exception
 (chapter 6, API 1.4) runs the rules of its own races (single player, and since API 1.5 network races too).
 
 The language is [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, MIT licence, see
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.28** (`RcCarsRe.exe`). The 0.4.0 exe is
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.29** (`RcCarsRe.exe`). The 0.4.0 exe is
 Direct3D 11 only, without VR (OpenXR) or Vulkan: the VR notes below apply only to builds that have VR.
 
 ## 1. Overview
@@ -86,6 +86,7 @@ Define these as global functions. All are optional.
 | `onResume()` | (1.1) the race goes on after a pause |
 | `onChat(name, text)` | (1.1) a network chat line arrived (your own lines too); `name` = the sender, `""` for server and game lines. Read only |
 | `onCountdown(n)` | (1.1) the race's countdown, at the same moment as its numbers and beeps: `n` = 3, 2, 1, and 0 at GO |
+| `onProfile(event, name)` | (1.29) `event` = `"created"` (the player screen made a new profile) or `"newchampionship"` ("New championship" was confirmed and the profile starts again); `name` = the profile's name. After the change took effect; a cancelled name or a declined question gives no event |
 
 `car` is the car's number, 1 .. `rc.race().cars`. `results` is a list in place order; each entry has `car`,
 `place`, `finished`, `time`, `bestLap` (missing when none), `lap`, `name`.
@@ -96,7 +97,7 @@ Define these as global functions. All are optional.
 
 | Function | Returns |
 |---|---|
-| `rc.version` | the API version string (`"1.28"`) |
+| `rc.version` | the API version string (`"1.29"`) |
 | `rc.modName` | the mod's name |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = the HUD's race timer in seconds (-1 before GO). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (player 1 finished), `results` |
 | `rc.checkpoint(n)` | (1.18) the track's checkpoint `n` (1 = `cp_1`, the start/finish line; the same number as `onCheckpoint`'s `index`) as `{index, name, x, y, z, distance}`: `name` = its mark's name (`"cp_2"`), `x, y, z` = its place in the same world coordinates as `rc.car`'s, `distance` = metres along the track from `cp_1`. `nil` outside a race or for a number the track has no checkpoint for; their count is `rc.race().checkpoints`. A game mode with `checkpoints = false` still has them, only unused |

@@ -90,7 +90,7 @@
 #define LUA_HOOK_STEP 1000          /* the count hook's step in instructions */
 #ifdef RC_NATIVE_RENDER             /* (native renderer preview of 1.26: rc.addLight, rc.objectPose, and 1.27: rc.menu3d*,
                                      * onMenu3dFrame, onReload, HotReload; the Vulkan build stays 1.25) */
-#define LUA_API_VERSION "1.28"
+#define LUA_API_VERSION "1.29"
 #else
 #define LUA_API_VERSION "1.25"
 #endif
@@ -104,7 +104,7 @@
                                  * 1.27, 2026-12-13, native renderer only: rc.menu3d, rc.menu3dCamera / Model / Light / Info,
                                  * onMenu3dFrame, onReload and the hot reload;
                                  * 1.28, 2026-12-29, native renderer only: registerWeather's rain.sizeMin / sizeMean / sizeMax /
-                                 * wind / drips / dust, snow.carFill / trackFill) */
+                                 * wind / drips / dust, snow.carFill / trackFill; 1.29, 2026-12-30: onProfile) */
 #define STATS_MAX 1000              /* rc.stats keys per mod */
 #define CARS_MAX 64                 /* the racers the per-car event state follows */
 #define JUMP_MIN 0.25f              /* seconds in the air before onJump (bumps do not count) */
@@ -5394,6 +5394,24 @@ void luaEvChat(const char *text, int split)
         lua_pushstring(m->L, u8name);
         lua_pushstring(m->L, u8line);
         pcallBudget(m, 2, 0, "onChat");
+    }
+}
+
+/* onProfile(event, name): "created" (menuplayer.c, the player screen made a profile) or "newchampionship"
+ * (menuchamp.c, the profile started again); after the change, not when the player cancels or declines */
+void luaEvProfile(const char *event, const char *name)
+{
+    LUAMOD *m;
+    char u8name[0x100];
+    if (!s_n)
+        return;
+    fromGame(name, u8name, sizeof(u8name));
+    EACH_MOD(m) {
+        if (!getEvent(m, "onProfile"))
+            continue;
+        lua_pushstring(m->L, event);
+        lua_pushstring(m->L, u8name);
+        pcallBudget(m, 2, 0, "onProfile");
     }
 }
 

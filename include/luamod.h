@@ -46,6 +46,9 @@ void luaEvChat(const char *text, int split);
 int luaModeStartHeld(void);                         /* (API 1.13) rc.mode.holdStart: glex.c waits before Show3 */
 void luaEvCountdown(int n);                         /* glex.c Show3 / Show2 / Show1 / StartRace: 3, 2, 1, 0 */        /* chat.c chatStoreNet (a network chat line, read only) */
 
+/* API 1.29: menuplayer.c "created", menuchamp.c "newchampionship"; name in the game's code page (onProfile) */
+void luaEvProfile(const char *event, const char *name);
+
 /* API 1.4 (the game modes, src\modern\luamode.c): the current language (0 en, 1 hu, 2 ru, 3 pl; another one: 0)
  * and a UTF-8 text into the game font's code page of that language */
 int luaLangIndex(void);
