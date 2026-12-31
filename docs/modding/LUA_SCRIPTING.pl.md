@@ -97,7 +97,8 @@ Zdefiniuj je jako funkcje globalne. Wszystkie są opcjonalne.
 
 | Funkcja | Zwraca |
 |---|---|
-| `rc.version` | wersja API (`"1.30"`) |
+| `rc.version` | wersja API: `"1.30"` w `RcCarsRe.exe`, `"1.25"` w kompilacjach bez natywnego renderera Direct3D 11 (Vulkan / VR, Linux). Brakuje w nich funkcji i zdarzeń z 1.26 i 1.27, a większość pól deszczu i śniegu z 1.28 nic tam nie zmienia; to, co dodały 1.29 i 1.30, jest w każdej kompilacji |
+| `rc.events` | (1.29) zdarzenia, które to exe wywołuje, jako zbiór: `{onLoad = true, onLap = true, ...}`, razem ze zdarzeniami trybów gry z rozdziału 6. Zdarzenie, którego nie wywołuje, to `nil`, np. `rc.events.onMenu3dFrame` bez natywnego renderera |
 | `rc.modName` | nazwa moda |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = zegar wyścigu z HUD w sekundach (-1 przed startem). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (gracz 1 dojechał), `results` |
 | `rc.checkpoint(n)` | (1.18) punkt kontrolny `n` trasy (1 = `cp_1`, linia startu/mety; ten sam numer co `index` w `onCheckpoint`) jako `{index, name, x, y, z, distance}`: `name` = nazwa znacznika (`"cp_2"`), `x, y, z` = jego miejsce w tych samych współrzędnych świata co w `rc.car`, `distance` = metry wzdłuż trasy od `cp_1`. `nil` poza wyścigiem lub dla numeru, którego trasa nie ma; ich liczba to `rc.race().checkpoints`. Tryb gry z `checkpoints = false` też je ma, tylko ich nie używa |
@@ -618,7 +619,7 @@ end
 
 | Funkcja | Opis |
 |---|---|
-| `rc.registerMenu{id =, name =, onSelect =}` | dodaje przycisk do menu głównego, między Mods a Credits. `name` to tekst lub tabela językowa; `onSelect` uruchamia się po naciśnięciu przycisku. W menu jest miejsce łącznie na dwa takie przyciski (dla wszystkich modów); trzeci jest pomijany z ostrzeżeniem, a wywołanie zwraca `false`. Gdy jest pozycja, przyciski menu są nieco bliżej siebie |
+| `rc.registerMenu{id =, name =, screen =, onSelect =}` | dodaje przycisk do menu głównego, między Mods a Credits, albo (1.30) z `screen = "championship"` na ekranie mistrzostw, gdzie jest miejsce na jeden taki przycisk dla wszystkich modów. Starsze exe pomijają `screen` i dodają przycisk do menu głównego. `name` to tekst lub tabela językowa; `onSelect` uruchamia się po naciśnięciu przycisku. W menu głównym jest miejsce łącznie na dwa takie przyciski (dla wszystkich modów); trzeci jest pomijany z ostrzeżeniem, a wywołanie zwraca `false`. Gdy jest pozycja, przyciski menu są nieco bliżej siebie |
 | `rc.startRace{track =, car =, laps =, mode =, paint =}` | uruchamia Szybki wyścig z menu. `track`: jedna z dziesięciu tras gry (`"beach_1"` .. `"country_4"`, wyświetlana nazwa lub 1 .. 10); `car`: 1 .. 3, `"Overkill"` / `"Buggy"` / `"Warhammer"` albo identyfikator dodanego samochodu lub karoserii (domyślnie: samochód gracza); `laps`: liczba okrążeń; `mode`: identyfikator trybu zarejestrowanego przez `rc.registerMode` (domyślnie: zwykły wyścig). Zwraca `true`, gdy start trafił do kolejki (następuje w ciągu sekundy), w przeciwnym razie `false` i powód (trwa wyścig, gra sieciowa, nie wybrano gracza) (1.14) `paint`: lakier samochodu / karoserii, od 1, tak jak liczy go wybór skórki Szybkiego wyścigu (domyślnie: wybór gracza). |
 | `rc.leaveRace()` | (1.14) opuszcza wyścig tak jak *Wyjście* w menu pauzy (nic nie jest zapisywane), na początku następnej klatki; potem wraca menu (`onMenu`). Tylko wyścigi jednego gracza; `false`, gdy nie w takim wyścigu |
 | `rc.addSpin(car, x, y, z)` | zmienia prędkość kątową samochodu o tę wartość (rad/s wokół osi świata), np. żeby gracz mógł obracać samochód w powietrzu. Tylko dla samochodu z własną fizyką (samochody graczy), nie w wyścigu sieciowym; zwraca `true`, gdy wykonano |
@@ -637,13 +638,16 @@ mysz, kółko i pad. Można rysować HUD nad stroną. Opcja `Menu3d` może pozos
   i najwyżej 1000 kroków. Jedna lista `list` zajmuje resztę miejsca. Ma do sześciu kolumn
   `columns = {{text = "Kasa", width = 0.3, align = "right"}}` i 100 wierszy
   `rows = {{cells = {"150"}, color = 0xff6060}}`. Szerokości są względne, wyrównanie to `left`, `center`
-  lub `right`. Komórki to zwykłe napisy do 63 znaków. Kolor RGB jest opcjonalny. Przekroczenie limitu powoduje błąd Lua.
+  lub `right`. Komórki to zwykłe napisy do 63 znaków. Kolor RGB jest opcjonalny. Tytuły, nagłówki kolumn, opcje wyboru
+  oraz etykiety `choice` i `slider` mają najwyżej 63 znaki, przyciski strony 127, a elementy `text` 255. Przekroczenie
+  limitu powoduje błąd Lua.
 - `rc.registerMenu{id = "route", name = "Trasa", screen = "championship", onSelect = function() rc.openPage("route") end}`
   dodaje przycisk w mistrzostwach. Wszystkie mody mają tam jedno wspólne miejsce, niezależne od dwóch miejsc
   w menu głównym. Bez `screen` przycisk trafia do menu głównego.
 - `rc.openPage(id)` otwiera stronę nad menu lub inną stroną (do ośmiu różnych stron). `rc.closePage()` zamyka
   wierzchnią stronę tego moda. `rc.messageBox{text = "...", yes = "Tak", no = "Nie", onAnswer = function(yes) ... end}`
-  przekazuje wynik logiczny. Pomiń `no`, aby pokazać jeden przycisk. Zmiany ekranu następują po powrocie z funkcji.
+  przekazuje wynik logiczny. Pomiń `no`, aby pokazać jeden przycisk. Tekst ma najwyżej 255 znaków, a `yes` i `no` po 29.
+  Zmiany ekranu następują po powrocie z funkcji.
   Można zlecić jedną naraz. Wywołania zwracają `false`, gdy są niedostępne, np. podczas wyścigu, ładowania,
   otwartego okna komunikatu lub dla nieznanej strony.
 - `onPress(id)` obsługuje przycisk, Enter lub podwójne kliknięcie wiersza. `onSelect(id, row)` podaje numer
@@ -910,6 +914,8 @@ Dodatek RcCarsRe-Blender zapisuje je sam (`scripts\track_<poziom>.lua`, `scripts
 - `zz_optstest`: test strony Ustawień: 25 opcji (suwaki, przełączniki, wybory) na stronie dłuższej niż
   ekran (pasek przewijania, kółko, PgUp / PgDn); zapisuje każdą zmianę w logu (`onOptionChanged`) i czyta
   wartości przez `rc.setting`. Punkt wyjścia dla własnych opcji moda.
+- `zz_pagetest`: test stron w menu (API 1.30): lista 100 wierszy, wybór, suwak, druga strona i pytanie, otwierany
+  z menu głównego lub z ekranu mistrzostw; zapisuje każdą zmianę w logu.
 - `custom_track`: własna trasa zrobiona w Blenderze (płaski teren, punkty kontrolne, start, przeciwnik SI, niebo
   HDRI) i poradnik, jak ją zrobić dodatkiem RC Cars Track Editor; jej README mówi, jak ją zbudować.
 

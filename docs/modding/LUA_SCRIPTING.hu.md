@@ -100,7 +100,8 @@ A `car` az autó sorszáma, 1 .. `rc.race().cars`. A `results` helyezési sorren
 
 | Függvény | Visszaad |
 |---|---|
-| `rc.version` | az API verziója (`"1.30"`) |
+| `rc.version` | az API verziója: `"1.30"` az `RcCarsRe.exe`-ben, `"1.25"` a natív Direct3D 11 megjelenítő nélküli buildekben (Vulkan / VR, Linux). Ezekből hiányoznak az 1.26 és az 1.27 függvényei és eseményei, és az 1.28 eső- és hómezőinek többsége nem hat bennük; amit az 1.29 és az 1.30 hozott, az minden buildben megvan |
+| `rc.events` | (1.29) az exe által hívott események halmazként: `{onLoad = true, onLap = true, ...}`, a 6. fejezet játékmód-eseményeivel együtt. Amit nem hív, az `nil`, például a natív megjelenítő nélkül az `rc.events.onMenu3dFrame` |
 | `rc.modName` | a mod neve |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = a HUD versenyórája másodpercben (a rajt előtt -1). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (az 1. játékos célba ért), `results` |
 | `rc.checkpoint(n)` | (1.18) a pálya `n`-edik checkpointja (1 = `cp_1`, a rajt-/célvonal; ugyanaz a szám, mint az `onCheckpoint` `index`-e) `{index, name, x, y, z, distance}` táblaként: `name` = a jelölő neve (`"cp_2"`), `x, y, z` = a helye ugyanabban a világkoordinátában, mint az `rc.car` autóié, `distance` = a pálya mentén mért távolság a `cp_1`-től, méterben. `nil` versenyen kívül, vagy ha a pályának nincs ilyen számú checkpointja; a számuk `rc.race().checkpoints`. A `checkpoints = false` játékmódban is megvannak, csak nem használja őket |
@@ -626,7 +627,7 @@ end
 
 | Függvény | Leírás |
 |---|---|
-| `rc.registerMenu{id =, name =, onSelect =}` | gombot ad a főmenühöz, a Mods és a Credits közé. A `name` szöveg vagy nyelvi tábla; az `onSelect` a gomb megnyomásakor fut le. A menüben összesen két ilyen gombnak van hely (az összes modra együtt); a harmadik figyelmeztetéssel kimarad, a hívás `false` értéket ad. Ha van bejegyzés, a menü gombjai kicsit közelebb kerülnek egymáshoz |
+| `rc.registerMenu{id =, name =, screen =, onSelect =}` | gombot ad a főmenühöz, a Mods és a Credits közé, vagy (1.30) `screen = "championship"` esetén a bajnokság képernyőjéhez, ahol az összes modra együtt egy ilyen gombnak van hely. A régebbi exe-k figyelmen kívül hagyják a `screen` mezőt, és a főmenübe teszik a gombot. A `name` szöveg vagy nyelvi tábla; az `onSelect` a gomb megnyomásakor fut le. A főmenüben összesen két ilyen gombnak van hely (az összes modra együtt); a harmadik figyelmeztetéssel kimarad, a hívás `false` értéket ad. Ha van bejegyzés, a menü gombjai kicsit közelebb kerülnek egymáshoz |
 | `rc.startRace{track =, car =, laps =, mode =, paint =}` | Gyors versenyt indít a menükből. `track`: a játék tíz pályájának egyike (`"beach_1"` .. `"country_4"`, a megjelenített név, vagy 1 .. 10); `car`: 1 .. 3, `"Overkill"` / `"Buggy"` / `"Warhammer"`, vagy egy hozzáadott autó, illetve karosszéria azonosítója (alapértelmezés: a játékos autója); `laps`: a körök száma; `mode`: egy `rc.registerMode` hívással regisztrált játékmód azonosítója (alapértelmezés: sima verseny). `true`, ha az indítás sorba került (egy másodpercen belül megtörténik), különben `false` és az ok (verseny fut, hálózati játék, nincs kiválasztott játékos) (1.14) `paint`: az autó / karosszéria festése, 1-től, ahogy a Gyors verseny skinválasztója számozza (alapból a játékos saját választása). |
 | `rc.leaveRace()` | (1.14) elhagyja a versenyt, ahogy a szünetmenü *Kilépés* gombja (semmit nem ment), a következő frame elején; utána visszajön a menü (`onMenu`). Csak egyjátékos versenyben; `false`, ha nem ilyenben van |
 | `rc.addSpin(car, x, y, z)` | ennyivel változtatja az autó szögsebességét (rad/s a világ tengelyei körül), például hogy a játékos a levegőben forgathassa az autót. Csak saját fizikájú autóra (a játékosokéra), hálózati versenyben nem; `true`, ha megtörtént |
@@ -646,14 +647,17 @@ egérrel, görgővel és kontrollerrel is kezelhető. A HUD az oldal fölé rajz
   Legfeljebb hat oszlopa lehet, például `columns = {{text = "Pénz", width = 0.3, align = "right"}}`,
   és 100 sora, például `rows = {{cells = {"150"}, color = 0xff6060}}`. A szélességek arányokat adnak meg.
   Az igazítás `left`, `center` vagy `right`. Egy cella legfeljebb 63 karakteres egyszerű szöveg.
-  A sor RGB-színe elhagyható. A korlátok túllépése Lua-hibát okoz.
+  A sor RGB-színe elhagyható. A szövegek hossza a címekben, az oszlopcímekben, a választási lehetőségekben, valamint
+  a `choice` és a `slider` feliratában legfeljebb 63, az oldal gombjain 127, a `text` elemekben 255 karakter.
+  A korlátok túllépése Lua-hibát okoz.
 - Az `rc.registerMenu{id = "route", name = "Útvonal", screen = "championship", onSelect = function() rc.openPage("route") end}`
   gombot ad a bajnokság képernyőjéhez. Itt a modok összesen egy helyen osztoznak. A főmenü két helye ettől
   független. A `screen` elhagyásával a gomb a főmenübe kerül.
 - Az `rc.openPage(id)` a menü vagy egy másik oldal fölé nyitja az oldalt (legfeljebb nyolc különböző oldal).
   Az `rc.closePage()` a mod legfelső oldalát zárja be. Az
   `rc.messageBox{text = "...", yes = "Igen", no = "Nem", onAnswer = function(yes) ... end}` logikai értéket ad át.
-  A `no` nélkül egy gomb jelenik meg. A képernyőváltás a függvény visszatérése után történik. Egyszerre egy
+  A `no` nélkül egy gomb jelenik meg. A szöveg legfeljebb 255, a `yes` és a `no` legfeljebb 29 karakteres.
+  A képernyőváltás a függvény visszatérése után történik. Egyszerre egy
   kérés lehet függőben. A hívások sikertelenség esetén `false` értéket adnak, például verseny vagy betöltés
   közben, nyitott üzenetablaknál vagy ismeretlen oldal esetén.
 - Az `onPress(id)` gombnyomásra, a listán Enterre vagy dupla kattintásra fut. Az `onSelect(id, row)` a kijelölt
@@ -924,6 +928,8 @@ A `docs/modding/examples/` négy teljes modot tartalmaz. Másolj egy mappát a `
 - `zz_optstest`: a Beállítások oldal próbája: 25 opció (csúszkák, kapcsolók, választók) egy képernyőnél
   hosszabb oldalon (görgetősáv, egérgörgő, PgUp / PgDn); minden változást naplóz (`onOptionChanged`), az
   értékeket `rc.setting`-gel olvassa. Kiindulópont egy mod saját beállításaihoz.
+- `zz_pagetest`: a menüoldalak próbája (API 1.30): egy 100 soros lista, egy választó, egy csúszka, egy második oldal és
+  egy kérdés; a főmenüből vagy a bajnokság képernyőjéről nyílik, és minden változást naplóz.
 - `custom_track`: Blenderben készült saját pálya (sík terep, ellenőrzőpontok, rajt, gépi ellenfél, HDRI égbolt) és
   az útmutató a készítéséhez az RC Cars Track Editor addonnal; a README-je leírja, hogyan kell elkészíteni.
 
