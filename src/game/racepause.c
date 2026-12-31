@@ -391,7 +391,7 @@ static void pauseApply(GMPGROUP *g)
     }
 }
 
-/* @ 0x4c7840  Abort: the level is unloaded (the network's message and 0x4a7b20 .. are not rebuilt) */
+/* @ 0x4c7840  Abort: the level is unloaded (the network's message and 0x4a7b20 .. are left out here) */
 static void pauseAbort(GMPGROUP *g)
 {
     gmpPopScreen(g, 1, 1, 1);

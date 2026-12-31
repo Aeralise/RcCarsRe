@@ -3,9 +3,9 @@ rem Builds the rebuilt game as a 64-bit exe, out\RcCarsRe_vulkan.exe.
 rem Run it with the game folder as the current directory (or copy it there): it reads Config.gm, RCCars.crs,
 rem Scripts\, Tracks\ and Language\ from there, or from RCCars.pack (Steam release). CRSGame20.dll is not needed (its parts are rebuilt in src\crsdll).
 rem The bit-exact tests stay 32-bit (build.bat), because they map the original 32-bit RCCARS.exe.
-rem VR ([Modern] Vr=1 / -vr): the Khronos OpenXR loader (third_party\openxr, Apache-2.0 OR MIT) is delay-loaded, so
+rem VR ([VR] Vr=1 / -vr): the Khronos OpenXR loader (third_party\openxr, Apache-2.0 OR MIT) is delay-loaded, so
 rem the exe starts without openxr_loader.dll; the DLL is copied next to the exe in out\.
-rem Vulkan ([Modern] Renderer=vulkan): volk (third_party\volk, MIT) loads vulkan-1.dll at runtime, nothing is linked;
+rem Vulkan ([Display] Renderer=vulkan): volk (third_party\volk, MIT) loads vulkan-1.dll at runtime, nothing is linked;
 rem the headers are third_party\vulkan (Apache-2.0 OR MIT); the SPIR-V is src\render\vkshaders.h (tools\build_shaders.bat).
 setlocal
 set VCVARS="C:\Program Files\Microsoft Visual Studio\18\Community\VC\Auxiliary\Build\vcvars64.bat"

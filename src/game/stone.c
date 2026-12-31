@@ -48,8 +48,8 @@
  *
  * The sound (rebuilt): the tick 0x50cc70 plays sound 0 of the instance's first sound channel (instance + 0x84,
  * made by the sound layer's object hook 0x483b00) at the instance's place (0x483860 -> 0x4947b0, 0x4944e0(channel,
- * 0)) when a response (0x534050 car-stone, 0x5343b0 stone-stone; 0x534a40, the pair Stone / road car 'RDCR'
- * registered at 0x53504a, is not rebuilt with its class) set data + 0x274, and moves a playing channel with the
+ * 0)) when a response (0x534050 car-stone, 0x5343b0 stone-stone; 0x534a40 stone-road car, in
+ * roadcar.c) set data + 0x274, and moves a playing channel with the
  * stone (0x494750). That one sound per model (stone.sb: ball, ball2, pepsi, whiskey, conus, klubok, vedro; played
  * once, not restarted while it plays, fade-out 100 ms, full up to 8, heard within 30) is all a prop has: no
  * function sets + 0x274 for a level contact, and there is no rolling sound.

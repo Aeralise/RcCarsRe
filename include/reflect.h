@@ -1,4 +1,4 @@
-/* Reflections=realtime and WaterFx (RcCarsRe.ini [Modern]; not in the original): src\modern\reflect.c. */
+/* Reflections=realtime and WaterFx (RcCarsRe.ini [Graphics]; not in the original): src\modern\reflect.c. */
 #ifndef REFLECT_H
 #define REFLECT_H
 

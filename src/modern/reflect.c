@@ -1,4 +1,4 @@
-/* Reflections=realtime and WaterFx (RcCarsRe.ini [Modern]; not in the original, which reflects one fixed cube,
+/* Reflections=realtime and WaterFx (RcCarsRe.ini [Graphics]; not in the original, which reflects one fixed cube,
  * `cubemap_racer`, on every environment mapped part: research\graphics\rendering_pipeline.md sections 10 / 11).
  *
  * The cube: around the player's car (view 0's player, racersPlayerCar(0)) a cube of ReflectCubeSize texels a face

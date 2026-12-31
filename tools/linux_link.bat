@@ -3,7 +3,7 @@ rem The Linux link probe (_re\research\reimpl\linux.md): cross-compiles and link
 rem Linux ELF made of the SDL3 platform layer (src\plat\plat_sdl.c), the Vulkan surface (src\render\vksdl.c), volk
 rem and tools\linuxprobe\main.c, against the link-time libSDL3.so.0 of tools\build_sdl3_linux.bat. Zig 0.17.1
 rem (_re\tools\zig, MIT) as `zig cc -target x86_64-linux-gnu.2.31` (glibc 2.31: the Steam Linux Runtime 3 base).
-rem The whole game does not link for Linux yet: tools\linux_probe.py lists what still needs Win32.
+rem The whole game is built by build_game_linux.bat; tools\linux_probe.py lists what still needs Win32.
 setlocal
 cd /d "%~dp0.."
 set ROOT=%CD%

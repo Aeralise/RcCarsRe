@@ -11,8 +11,8 @@
  *  - the F9 fly mode of 0x500bf0 / 0x5012f0 ([0x147d594], a developer switch) is left out;
  *  - the water test 0x535240 -> 0x5352a0 is the stand-in of water.c (waterUnder: a vertical ray against the drawn
  *    water meshes instead of the water collision list 0x165dc6c);
- *  - the inputs "picked up by a character" (car data + 0xe828 .. + 0xe830) come from the caller (racers.c), which
- *    has no characters yet ("Boost held", car data + 0x5754, is the player's Boost action);
+ *  - the inputs "picked up by a character" (car data + 0xe828 .. + 0xe830) come from the caller (racers.c camInput,
+ *    the grab of people.c; "Boost held", car data + 0x5754, is the player's Boost action);
  *  - the line of sight uses collSegmentClear (collide.c), whose mesh filter and face test are the rebuild's.
  * Modern (RcCarsRe.ini [Fixes] HorPlus, carCamViewFov): the original leaves the view's field of view at camInit's
  * 80 degrees wide for a 4:3 picture whatever the view's shape.

@@ -1,4 +1,4 @@
-/* PointLights=1 (RcCarsRe.ini [Modern], experimental, added 2026-11-15 "only as a test"; not in the original, which
+/* PointLights=1 (RcCarsRe.ini [Lighting], experimental, added 2026-11-15 "only as a test"; not in the original, which
  * draws its lamps at their texture's full brightness and has no light of theirs on anything but the baked light maps:
  * research\reimpl\compatibility_notes.md, the oil lanterns of beach_3).
  *  - the sources, found by the level meshes' names at the level's start (research\graphics\rendering_pipeline.md

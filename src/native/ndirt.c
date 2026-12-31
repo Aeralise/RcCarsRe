@@ -1,4 +1,4 @@
-/* the native renderer (RC_NATIVE_RENDER), [Surfaces] DepthDirt (0 by default): the dirt on the cars with a thickness and a relief.
+/* the native renderer (RC_NATIVE_RENDER), [Cars] DepthDirt (0 by default): the dirt on the cars with a thickness and a relief.
  * New code, not in the original game.
  *
  * The original's dirt (research\reimpl\car_effects.md section 6) is a level, 0 .. 3000, that the rear wheels' dust raises
@@ -17,7 +17,7 @@
  *  - Water: a wheel in water or rain makes it wet (darker, glossy) and takes it off in runs, the recesses last. The rain
  *    does not lower the original's level (nor did it: the PC game has no rain); how much is rinsed is kept here.
  * An opponent's level: the original raises it only while a camera is within 12 m of its wheel, and never shows it. What is
- * missing over the rest of the way is added here (lvlAway), at the rate a player's car gains on the same kind of ground.
+ * missing over the rest of the way is added here (DCAR away), at the rate a player's car gains on the same kind of ground.
  * In the Snow weather the original's pass runs with the white pictures (nsnow.c).
  *
  * Test aids: RCCARSRE_DIRTLEVEL=<0 .. 3000> every car's level; RCCARSRE_DIRTGROUND="<r> <g> <b> <mud 0 .. 1>" its

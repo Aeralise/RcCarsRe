@@ -59,7 +59,7 @@ CARSFX *carSfxCreate(CARPHYS *c, int player)
         sprayCreateEmitter(c, player, i);
     if (player)                                 /* 0x531a39: the exhaust, a player's car only */
         exhaustCreateEmitter(c, 1);
-    else if (g_modern.aiExhaust)                /* modern ([Graphics] AiExhaust): the AI cars smoke too */
+    else if (g_modern.aiExhaust)                /* modern ([Cars] AiExhaust): the AI cars smoke too */
         exhaustCreateEmitter(c, 0);
     s->dirt = 0.0f;
     s->trace = traceCreate(c, player);

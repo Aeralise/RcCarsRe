@@ -108,7 +108,7 @@ static int exhaustDrawCb(EMITTER *e, PARTICLE *p, float *hx, float *hy, unsigned
  * The emitter goes to the end's place. rate = eg_int(x) x 2 in the burst, x 1 with the spin flag, and for x >
  * 0.25 x 1.5 with the boost flag or x 0.75 with Forw held, else 0. The grey level falls towards ExplodeColor in
  * the burst and recovers after it (exhaustGrey); it is the emitter's colour, the alpha is 255. */
-/* Modern ([Graphics] AiExhaust): an AI car on its recorded path holds no keys (its state comes from the recording),
+/* Modern ([Cars] AiExhaust): an AI car on its recorded path holds no keys (its state comes from the recording),
  * so above 1 km/h it counts as holding Forw for its smoke. A player's car: never (its own keys decide). */
 static int exhaustAiForw(const EXHUSER *u, float kmh)
 {

@@ -98,7 +98,7 @@ void d8DumpNextFrame(const char *path);     /* debug aid: the next presented fra
 void d8DumpRebase(void);                    /* test aid: RCCARSRE_FRAMEDUMP counts the frames from now on */
 const char *d8RendererName(void);           /* the backend in use ("Direct3D 11", "Vulkan") */
 unsigned char *d8CopyBackBuffer(int *w, int *h);    /* developer mode: top-down BGRA, malloc'd (free it) */
-/* Modern AlphaCutout (RcCarsRe.ini [Modern], not in the original): d8CutoutMark(1): the following draws mark the
+/* Modern AlphaCutout (RcCarsRe.ini [Fixes], not in the original): d8CutoutMark(1): the following draws mark the
  * pixels whose depth they write (stencil 1; the cutout round of the blended objects, which write no depth in the
  * original); d8CutoutIgnore(1): the following draws (the camera pass's sorted screen polygons, decals and
  * particles) do not test against those marked depths: a marked pixel is drawn without the depth test, as the
@@ -271,7 +271,7 @@ typedef struct D8RUTSTAMP {
 void d8RutStamp(const D8RUTSTAMP *s);
 void d8RutClock(float dt);          /* the tracks' time goes on (s) */
 void d8RutReset(void);              /* a level begins or ends: no prints */
-float d8Wetness(void);              /* ([Graphics] Wetness) the surfaces' wetness now, 0 .. 1 */
+float d8Wetness(void);              /* ([Weather] Rain3D) the surfaces' wetness now, 0 .. 1 */
 #endif
 
 /* modern Snow weather (src\modern\snow.c; not in the original): while the cover is above 0, a draw of the

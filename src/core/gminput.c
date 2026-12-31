@@ -25,7 +25,7 @@
  * the mouse device (gmsi.c reads the mouse itself). The race's hot keys 0x14ab5c4 (Esc, Pause, Space, 1 .. 7, F8 with
  * -dev, F7; the race screen's 0x6f, src\game\racescr.c) are rebuilt; their Esc is unused there (the race screen takes
  * Esc from the menu map, as the original's 0x8c). Player 2's map 0x14ab5cc drives the split screen's second car
- * (racers.c). Modern ([Modern] SplitPads, default on): in the split screen a player's map reads only the player's own joysticks (pad slot 0 / 1,
+ * (racers.c). Modern ([Controls] SplitInput, unless original): in the split screen a player's map reads only the player's own joysticks (pad slot 0 / 1,
  * Joy1Name / Joy2Name); the original matches every joystick that is on against both maps. The binding capture (0x49b3e0 .. 0x49b540) and
  * the bindings' crs records (0x4e4780) serve the Options page "Customize controls" (src\game\menuoptctrl.c).
  * Modern ([Controls] Gamepad, src\modern\gamepad.c): Xbox (XInput), DualShock 4 and DualSense pads are joysticks of

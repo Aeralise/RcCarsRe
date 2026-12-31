@@ -5,8 +5,8 @@
  * pre-draw callbacks, an emit function and an update function. Ported from the disassembly.
  *
  * The emit module also keeps the car's dirt level (the effects' record + 0x10, 0 .. 3000): a wheel in water
- * lowers it by 350 a second, the dust raises it by rate x 0.6 (levels with water) or x 0.1 a second. Nothing
- * shows the level yet (the dirt pass 0x531d90 / 0x508060 is not rebuilt).
+ * lowers it by 350 a second, the dust raises it by rate x 0.6 (levels with water) or x 0.1 a second. The
+ * dirt pass shows the level (src\game\cardirt.c).
  *
  * Interim: "the level has water" (0x51b7a0 = 0x14efa38, set by the water module's map start) is taken from the
  * level's name here (it holds "beach", or is country_1 / country_3: car_effects.md); the config switch VIDEO /

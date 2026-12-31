@@ -2,7 +2,7 @@
 # switches the first mod off (Right), goes to the second (Down), to Move up (Down x3) and presses it, then Apply
 # (Up x2, Enter) and the message box (Enter), and quits. -Steps 0 only opens the screen and waits. -Dir picks the
 # install, -Dump saves frames (RCCARSRE_FRAMEDUMP with -Every / -Start / -Max). The game starts with -novid and opens
-# full screen: input meanwhile counts. It writes RcCarsRe.ini [Modern] ModOrder / ModsDisabled through Apply: back the
+# full screen: input meanwhile counts. It writes RcCarsRe.ini [Mods] ModOrder / ModsDisabled through Apply: back the
 # ini up first.
 param([string]$Exe = 'D:\Games\RcCars\_re\rebuild\out\RcCarsRe.exe', [string]$Dir = 'D:\Games\RcCars', [string]$Dump = '',
       [int]$Every = 30, [int]$Start = 0, [int]$Max = 40, [int]$Steps = 1, [int]$Wait = 6)

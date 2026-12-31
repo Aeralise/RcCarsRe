@@ -11,19 +11,18 @@
  * log), table, string (without string.dump), math, utf8, coroutine, an os table with copies of clock / time / date,
  * and the rc table below. A custom allocator caps each state at LUA_MEM_LIMIT; a count hook aborts a call that runs
  * more than LuaBudget instructions. An error is logged (logErr: the log, the -dev console in red, the -dev overlay)
- * and the call is dropped; after LUA_MAX_ERRORS errors the mod's scripts are switched off (logged). Nothing a script
- * does reaches the game's state: it reads the race (rc.race, rc.car, rc.player, rc.screen) and acts locally (HUD
- * items drawn this frame, one-shot sounds, the log, its own settings file Saves\Mods\<mod>.ini next to the exe).
- * Scripts can not write files of the game, the mods or the player saves; they do not touch the network (the
- * network code being designed must not send anything of theirs).
+ * and the call is dropped; after LUA_MAX_ERRORS errors the mod's scripts are switched off (logged). A script
+ * reads the race (rc.race, rc.car, rc.player, rc.screen) and acts locally (HUD items drawn this frame, one-shot
+ * sounds, the log, its own settings file Saves\Mods\<mod>.ini next to the exe); the script of the running game mode
+ * also decides about the race (needOwner, luamode.c), and every script can start, leave or pause a race, change its
+ * speed and add spin to a car (rc.startRace, rc.leaveRace, rc.pause, rc.timeScale, rc.addSpin). Scripts can not write
+ * files of the game, the mods or the player saves. In a network race the host's script of the mode decides, and what
+ * it decides is sent to the clients (netmode.c).
  *
- * Events (the script's global functions, called when they exist): onLoad(), onMenu(name), onRaceStart(info),
- * onFrame(dt), onLap(car, lap, lapTime), onCheckpoint(car, index), onHit(car, strength), onWater(car),
- * onRespawn(car), onRaceEnd(results), onOptionChanged(key, value); API 1.1 (2026-11-15): onBoost(car, on),
- * onJump(car), onLand(car, airTime), onOvertake(car, otherCar, newPlace), onCollision(car1, car2, strength, kind),
- * onDogAttack(car), onPause(kind), onResume(), onChat(name, text); API 1.25: onLanding(car, info). The race code
- * calls the luaEv* hooks at the places named in luamod.h (after the original's own work, never changing it); onOvertake is read from the places
- * once a frame here. With no script loaded the hooks return at once.
+ * Events: the script's global functions listed in pushSupportedEvents, called when they exist (their parameters are
+ * in the reference). The race code calls the luaEv* hooks at the places named in luamod.h (after the original's own
+ * work, never changing it); onOvertake is read from the places once a frame here. With no script loaded the hooks
+ * return at once.
  * API 1.1 also has local effects (src\modern\luafx.c: rc.camera / cameraInfo, rc.fog, rc.sun, rc.lights, rc.water
  * with their rc.reset*; reset at the race's end, when the race is left and at a reload), the pad's feedback through
  * gamepad.c (rc.rumble, rc.lightBar, rc.triggers: never past the player's Rumble / LightBar / AdaptiveTriggers) and
@@ -89,8 +88,7 @@
 #define LUA_MEM_LIMIT (64u << 20)   /* bytes per mod */
 #define LUA_MAX_ERRORS 5            /* errors before a mod's scripts are switched off */
 #define LUA_HOOK_STEP 1000          /* the count hook's step in instructions */
-#ifdef RC_NATIVE_RENDER             /* (native renderer preview of 1.26: rc.addLight, rc.objectPose, and 1.27: rc.menu3d*,
-                                     * onMenu3dFrame, onReload, HotReload; the other builds stay 1.25, and rc.events
+#ifdef RC_NATIVE_RENDER             /* (1.26 and 1.27 need the native renderer, so the other builds stay 1.25; rc.events
                                      * tells which later events they have) */
 #define LUA_API_VERSION "1.30"
 #else
@@ -105,8 +103,9 @@
                                  * airTricks, rc.car().trick, onLanding; 1.26, 2026-12-13, native renderer only: rc.addLight, rc.objectPose;
                                  * 1.27, 2026-12-13, native renderer only: rc.menu3d, rc.menu3dCamera / Model / Light / Info,
                                  * onMenu3dFrame, onReload and the hot reload;
-                                 * 1.28, 2026-12-29, native renderer only: registerWeather's rain.sizeMin / sizeMean / sizeMax /
-                                 * wind / drips / dust, snow.carFill / trackFill;
+                                 * 1.28, 2026-12-29: registerWeather's hideNpcs list and rain.dust (every build),
+                                 * rain.sizeMin / sizeMean / sizeMax / wind / drips and snow.carFill / trackFill
+                                 * (native renderer only);
                                  * 1.29, 2026-12-30, every build: onProfile, rc.events;
                                  * 1.30, 2026-12-30, every build: native menu pages, Championship entries, career snapshots
                                  * and onCareer) */
@@ -2192,7 +2191,7 @@ static int fnLevelAmbient(lua_State *L)
 }
 
 /* rc.padSound(name [, player [, volume]]) (API 1.1): the sound (the mod's own file or the game's, as rc.playSound)
- * through the player's DualSense / DualShock 4 speaker ([Modern] PadSpeaker, USB only: src\modern\padspk.c);
+ * through the player's DualSense / DualShock 4 speaker ([Controls] PadSpeaker, USB only: src\modern\padspk.c);
  * true when it plays */
 static int fnPadSound(lua_State *L)
 {
@@ -2216,7 +2215,7 @@ static int fnPadSound(lua_State *L)
     return 1;
 }
 
-/* rc.padHaptics(name [, player [, volume]]) (API 1.1): the sound on the player's DualSense voice coils ([Modern]
+/* rc.padHaptics(name [, player [, volume]]) (API 1.1): the sound on the player's DualSense voice coils ([Controls]
  * PadHaptics, src\modern\padspk.c); true when it plays */
 static int fnPadHaptics(lua_State *L)
 {

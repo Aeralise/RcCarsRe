@@ -584,7 +584,7 @@ int matOfFace(const struct R3DOBJ *o, int face, MATDEF *out)
 }
 
 /* (DepthTracks, not in the original) the straw of a level that is laid as a thin mesh over another ground (ps2_yellow's
- * hay over its grass): its triangles, listed at the race's start (cartrace.c traceInit). A wheel's hit names the ground
+ * hay over its grass): its triangles, listed at the race's start (matStrawScan). A wheel's hit names the ground
  * below, so the track asks here too. */
 typedef struct STRAWTRI {
     float v[3][3];

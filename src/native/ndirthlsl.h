@@ -1,4 +1,4 @@
-/* the native renderer (RC_NATIVE_RENDER), [Surfaces] DepthDirt: the HLSL of the cars' dirt (ndirt.c; new code, not in the original).
+/* the native renderer (RC_NATIVE_RENDER), [Cars] DepthDirt: the HLSL of the cars' dirt (ndirt.c; new code, not in the original).
  * Slots, bound for these draws only: b13 (VS + PS); t36 the clods' volume (rgb the height's gradient, a the height), t37
  * the car's shape volume, t38 the part's own picture, t39 the game's dirt picture of the skin, t40 the shadow map, t41 the
  * skin's glowing parts; s13 wrap, s14 clamp, s15 the shadow's comparison. b7: the view's lamps (nrd3d11.c). */

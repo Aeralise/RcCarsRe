@@ -319,7 +319,7 @@ int gmMapEvent(int code)
         track = trackOfLevel(gmGetMap()->name);
         if (track < 10)
             setTrack(track);
-        /* 0x49b310(0xb, 1) on the input devices (0x1490234): the race's controls come with the race */
+        /* 0x49b310(0xb, 1) on the input devices (0x1490234): not rebuilt, gmsiSetMode(2) has set the race's controls */
         return 1;
     case 1:                                     /* the loading screen */
         if (!s_videoSet) {

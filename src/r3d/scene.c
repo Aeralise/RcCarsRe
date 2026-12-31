@@ -9,7 +9,7 @@
  * The sound channels: 0x483830 (src\sound\sound.c); a level's SCRI objects: the map loader's step SCRIPTS
  * (src\core\gmscript.c). Not rebuilt yet: the constraints (CNST: only marked, p->hasConstr), and the instances'
  * bounding / collision volumes (0x4490c0 beyond the default one, the per-sequence ones 0x44ab80 /
- * 0x44b030), which come with the culling of the draw path.
+ * 0x44b030).
  * Interim in the start values of an instance (0x436b10 / 0x448860): the INST's script (0x437910, scrpConvert) is
  * not converted (NULL).
  * Modern (RcCarsRe.ini [Fixes] HideConstr, default 1): an untextured environment mesh named CONSTR* without the
@@ -77,7 +77,7 @@ R3DSCENE *sceneCreate(void)
     return s;
 }
 
-/* @ 0x448aa0  a prototype's tree and data (the sequences, constraints and script come with their kinds) */
+/* @ 0x448aa0  a prototype's tree and data (its constraints and script are not converted) */
 static void protoFree(R3DPROTO *p)
 {
     int i, k, c;
@@ -999,7 +999,7 @@ void instSetMatrix(R3DINST *i, const float *m, int mode)
 }
 
 /* @ 0x448d50  what the update bits ask for, of what is wanted: 0x100 the matrix into the root's local one, 4 the
- * world matrices, 1 the world face normals (the volumes' parts come with them) */
+ * world matrices, 1 the world face normals, 0x20 and 0x80 the volumes */
 void instUpdate(R3DINST *i, unsigned what)
 {
     unsigned want = 0;
@@ -1062,7 +1062,7 @@ void instUpdate(R3DINST *i, unsigned what)
 #endif
     }
     if (wn && (i->update & 2))
-        i->update &= ~2u;               /* 0x452860 / 0x44f920 come with the volumes */
+        i->update &= ~2u;               /* 0x452860 / 0x44f920 (the objects' world boxes) are not rebuilt */
     if (faces && (i->update & 1)) {
         objWorldFaceNormals(i->root, i->scene ? i->scene->tmp : NULL);
         i->update &= ~1u;
@@ -1210,7 +1210,7 @@ static void instVolsWorld(R3DINST *i)
     }
 }
 
-/* @ 0x4490c0  the instance's volumes; without its own tree a small default one (the rest comes with the culling) */
+/* @ 0x4490c0  the instance's volumes; without its own tree a small default one */
 static int instInitVolumes(R3DINST *i, R3DPROTO *p)
 {
     if (!i->root) {

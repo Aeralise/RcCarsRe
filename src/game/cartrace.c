@@ -428,7 +428,7 @@ static void rutHeap(TRACEBUF *buf)
 /* ([Surfaces] TrackDirt, 2026-12-29, the user: "tell the surfaces apart as clean and dirt: the tyre carries the dirt on over a
  * clean one, wood, until it has worn off its tread") not in the original. Dirt: the loose grounds (sand, gravel, mud) put their
  * colour on the tyre within a metre. Clean: everything hard; there the tyre prints it and has less with every metre: dry sand
- * and gravel fall off within some 3 m, wet sand within 5, mud within 9, in pieces (nrdepthfx.h dirtPrint). Water washes it off. 1: the surface under the wheel is clean and
+ * and gravel fall off within some 3 m, wet sand within 5, mud within 9, in pieces. Water washes it off. 1: the surface under the wheel is clean and
  * something is left to print. */
 static int dirtCarry(TRACEBUF *buf, const COLLHIT *hit, const TEXTURE *over, float way)
 {

@@ -1,7 +1,7 @@
 /* The menus' 3D scene (modern, not in the original game; the user's wish 2026-12-13 for a "remake" mod pack: a 3D
  * menu, new cars, rebuilt tracks). Off unless a mod's script asks for it (Lua API 1.27 rc.menu3d) and
- * RcCarsRe.ini [Modern] Menu3d=1 (the default); without such a mod nothing here runs and the menus are the
- * original's, pixel for pixel.
+ * RcCarsRe.ini has [Modern] Menu3d=1 (added by hand, the default is 0); without both nothing here runs and the menus
+ * are the original's, pixel for pixel.
  *
  * What a mod declares (rc.menu3d{...}, docs\modding\LUA_SCRIPTING.en.md):
  *  - level: a level of the game's database by its model name (e.g. "Beach_1") or a level file of the mod (a path

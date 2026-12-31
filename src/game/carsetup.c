@@ -142,7 +142,7 @@ void instSwapTex(R3DINST *inst, const char *prefix, TEXTURE *tex)
 
 /* @ 0x50c250  the parts of the four upgrades (hidden flag 4 in env, environment mapped, draw flags 0x4100) and the
  * tires' textures. The resonators' ends in the car's space (+0x10 / +0x40, from the instance's inverse matrix) are
- * for the race's flames and come with it. */
+ * not filled in here: the race's flames ask carSetupExhaust for them. */
 static int carInitUpgrades(R3DINST *inst, R3DINST *inst2, int car, CARUPG *u)
 {
     static const unsigned env4 = 4, envMap = 0x40000000u, drawFlags = 0x4100;

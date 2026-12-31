@@ -2,7 +2,7 @@
  * puddles, and what drips from the roofs' edges. New code, not in the original game; part of nrain.c (included there).
  *
  * The wheels: a wheel on the ground stands in a puddle where the ground's shader draws one (puddleC, the same noise;
- * under the open sky, on level ground, as wet as [Graphics] Wetness says) or in an older track full of water. The faster
+ * under the open sky, on level ground, as wet as d8Wetness says) or in an older track full of water. The faster
  * the tyre turns or goes and the deeper the water, the more it throws: drops and a thin sheet to the side and back,
  * rings on the water. Where the game makes its own splash (0x531c80: the sea, a stream) there is none of it. Nothing here
  * touches the physics.

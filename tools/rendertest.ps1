@@ -5,7 +5,7 @@
 #   -Exe       the exe (a scratch copy with its own RcCarsRe.ini next to it, so the user's ini is never touched)
 #   -Dir       the game folder (the working directory)
 #   -Scene     menu | quick (the Quick race screen) | beach1 | country (country_1) | <a -tracks name>
-#   -Renderer  d3d11 | vulkan (RCCARSRE_RENDERER, overrides [Graphics] Renderer for this run) | '' the ini's
+#   -Renderer  d3d11 | vulkan (RCCARSRE_RENDERER, overrides [Display] Renderer for this run) | '' the ini's
 #   -Dump      the folder for frame_NNNN.bmp
 #   -Start/-Every/-Max  the frames dumped; -Seconds  the wall time before `quit`
 param([string]$Exe = 'D:\Games\RcCars\_re\research\vulkan\run\RcCarsRe.exe', [string]$Dir = 'D:\Games\RcCars',
@@ -26,7 +26,7 @@ $env:RCCARSRE_FIXEDDT = "$Fps"
 $env:RCCARSRE_SRAND = "1"
 $env:RCCARSRE_DEVCMDS = "wait $Seconds;quit"
 if ($Renderer) { $env:RCCARSRE_RENDERER = $Renderer }
-if ($Ini) { $env:RCCARSRE_INI = $Ini }   # [Modern] keys for this run, e.g. 'AntiAlias=off;SSAO=0'
+if ($Ini) { $env:RCCARSRE_INI = $Ini }   # ini keys for this run, e.g. 'AntiAlias=off;SSAO=0'
 $extraEnv = @()
 if ($Env) { foreach ($kv in $Env.Split(';')) { $p = $kv.Split('=', 2); Set-Item "Env:$($p[0])" $p[1]; $extraEnv += $p[0] } }
 if ($Dump) {

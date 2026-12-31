@@ -374,7 +374,7 @@ static int fillFace(const R3DOBJ *o, int fi, const VKIND *k, unsigned char *dst)
             }
             v[p] = v[p + 1] = 0.0f;
         }
-        if (k->env >= 0) {          /* the environment coordinates come with the environment map */
+        if (k->env >= 0) {          /* the device generates the environment coordinates (tci) */
             v[p] = v[p + 1] = v[p + 2] = 0.0f;
         }
     }
@@ -1769,10 +1769,10 @@ static int objDraw(R3DOBJ *o, int cull, int first, int count)
                 /* Rebuild's guard (not in the original): while a car is drawn D3DTS_TEXTURE1 is the environment's
                  * rotY x rotX (0x507640, src\game\carenv.c), and 0x46aeb0 gives every 2D texture
                  * TEXTURETRANSFORMFLAGS 2, so a texture with its own coordinates on stage 1 would be turned with the
-                 * reflection. The original's cars never put one there, but the rebuild's interim car light
-                 * (racers.c carLmApply: draw flag 0x100 on the whole car in shade) sends the wheels and the
-                 * suspension to 0x465270, BAS1 on stage 1: their tread was smeared (the user's screenshot, beach_1's
-                 * pier, 2026-11-14). Only the generated (environment) coordinates take the matrix now. */
+                 * reflection. The original's cars never put one there, but a wheel or a suspension part drawn
+                 * with draw flag 0x100 goes to 0x465270, BAS1 on stage 1: its tread was smeared (the user's
+                 * screenshot, beach_1's pier, 2026-11-14). Only the generated (environment) coordinates take the matrix
+                 * now. */
                 if (g_drvCarTexMatrix && !(d8GetTextureStageState(1, D8TSS_TEXCOORDINDEX) >> 16))
                     TSS(1, D8TSS_TEXTURETRANSFORMFLAGS, 0);
                 if (g_drvShadowRecv)    /* (not in the original) */

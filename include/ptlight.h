@@ -1,4 +1,4 @@
-/* PointLights=1 (RcCarsRe.ini [Modern], experimental; not in the original): the levels' lamps as realtime point
+/* PointLights=1 (RcCarsRe.ini [Lighting], experimental; not in the original): the levels' lamps as realtime point
  * lights (src\modern\ptlight.c, the shader in src\render\d3d8emu.c, the passes in src\render\drv3d.c). */
 #ifndef PTLIGHT_H
 #define PTLIGHT_H

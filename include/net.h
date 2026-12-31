@@ -129,7 +129,7 @@ void *netTlvFind(NETTLV *t, unsigned tag, unsigned *len);   /* 0x49a3a0 */
 int netTlvAdd(NETTLV *t, unsigned tag, const void *data, unsigned len);     /* 0x49a400 */
 int netTlvGet(NETTLV *t, unsigned tag, void *out, unsigned len, unsigned *got);  /* 0x49a490 */
 
-/* ---- the rebuild's switches (src\net\netinst.c; RcCarsRe.ini [Modern] Net*, env test aids) ---- */
+/* ---- the rebuild's switches (src\net\netinst.c; RcCarsRe.ini [Network] / [Discord] Net*, env test aids) ---- */
 typedef struct NETCFG {
     int port;                       /* NetPort: the host's game port (default 2302; an instance adds N - 1) */
     int discoveryPort;              /* NetDiscoveryPort: the LAN discovery port (default 2301) */
@@ -161,7 +161,7 @@ typedef struct NETCFG {
 } NETCFG;
 extern NETCFG g_netCfg;
 void netInstanceInit(const char *cmdLine);  /* before the log opens: the instance switch */
-void netCfgLoad(void);                      /* after modernLoad: the [Modern] Net* keys and the instance overlay */
+void netCfgLoad(void);                      /* after modernLoad: the ini's Net* keys and the instance overlay */
 const char *netInstanceLogName(void);       /* "game_dbg.log" or "game_dbg_N.log" */
 int netInstanceSkipCheck(void);             /* 1: gmCheckInstance is skipped */
 int netGamePort(void);                      /* the port the host binds (NetPort + instance - 1) */

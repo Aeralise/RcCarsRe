@@ -24,8 +24,8 @@
  *    is within 1.41 of a volume's nearest point, 0x481d10 -> 0x482170 -> 0x412830 / 0x412970 / 0x412d70 /
  *    0x412cd0, then a reset with the chat line 0x4e8b): the volumes' nearest-point functions are not rebuilt;
  *  - the water's entry of WTRL (0x51d1d0: 0x51d330 / 0x51d4a0, an unseen AI car within 2.5 of a coast point,
- *    ProbAccum, at most once a minute, reset with the chat line 0x4e89): its points are water.c's records (another
- *    agent's file); not registered;
+ *    ProbAccum, at most once a minute, reset with the chat line 0x4e89): its points are water.c's records; not
+ *    registered;
  *  - the frame runs from the cars' frame (racers.c, after the class-pair collisions) in place of the broadcast 0x80;
  *  - the network clock of game mode 8 (0x4a0e90 returns 0x1499a5c there). */
 #include <math.h>

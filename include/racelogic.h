@@ -13,7 +13,7 @@ typedef struct RACECAR {
     struct GMPADDR *obj;            /* the game object */
     const float *matrix;            /* obj + 0xf8 the instance's matrix */
     const unsigned *flags;          /* obj + 4 the instance's flags (bit 2: a hidden car, e.g. a ghost without a
-                                     * recording, racers.c carHide) */
+                                     * recording, racers.c ghostHide) */
     const char *name;               /* obj + 0x14 */
     int type;                       /* cd + 0x50: 0 the player's car, 1 an AI on its path */
     int state;                      /* *(cd + 0x5d3c) + 4 the controller's state: 0 waiting, 1 racing, 2 finished */
