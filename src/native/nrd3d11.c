@@ -32,7 +32,6 @@
 #include <float.h>
 #include <math.h>
 #include <stdarg.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -127,12 +126,7 @@ static ID3D11RenderTargetView *s_frameRtv;  /* the frame's target: the back buff
 static ID3D11DepthStencilView *s_frameDsv;
 static ID3D11RenderTargetView *s_backRtv;   /* the back buffer */
 static ID3D11Texture2D *s_depth;            /* the frame's depth (typeless: the water pass and SSAO copy it) */
-static ID3D11ShaderResourceView *s_depthSrv; /* depth for camera-motion reconstruction in the post-FX pass */
-static ID3D11Texture2D *s_scene;
-static ID3D11Texture2D *s_mbMsTex, *s_mbTex;
-static DXGI_FORMAT s_mbFormat = DXGI_FORMAT_R16G16_FLOAT;
-static ID3D11RenderTargetView *s_mbRtv;
-static ID3D11ShaderResourceView *s_mbSrv;     /* resolved RG motion vectors for the post-FX blur pass */
+static ID3D11Texture2D *s_scene;            /* (modern AntiAlias) the scene target, multisampled for msaa */
 static ID3D11ShaderResourceView *s_sceneSrv;    /* fxaa: the scene as a texture */
 static int s_samples = 1, s_fxaa;   /* the frame's samples (1, 2, 4), the FXAA pass */
 static int s_shArrayCmp;            /* feature level 10_1 up: the shadow map's array compare (ps_4_1) */
@@ -142,19 +136,16 @@ static int s_tgtW, s_tgtH;          /* the size of the target drawn into (the vi
 static int s_projW;                 /* the projection set last is a perspective one (_34 != 0): fog by w */
 
 /* the constant buffers (all small; each uploaded only when its contents changed) */
-typedef struct CBVIEW {             /* b0 (VS): the viewport, current and previous camera */
+typedef struct CBVIEW {             /* b0 (VS): the viewport for the 2D vertices, the camera */
     float screen[4];                /* 2 / width, 2 / height, x, y of the viewport */
     float view[16], proj[16];
-    float prevView[16], prevProj[16];
 } CBVIEW;
 typedef struct CBPASSC {            /* b1 (PS) */
     float tfactor[4], fogColor[4], fogParam[4];     /* fog start, end, density; w the alpha test's reference */
 } CBPASSC;
-typedef struct CBOBJ {              /* b2 (VS): current and previous world transform */
+typedef struct CBOBJ {              /* b2 (VS) */
     float world[16];
     float normalWV[16];             /* the inverse transpose of world x view's 3 x 3 (rows 0 .. 2) */
-    float prevWorld[16];
-    float motion[4];                /* x: MotionBlur mode (1 camera, 2 object, 3 both) */
 } CBOBJ;
 typedef struct CBTEXM {             /* b3 (VS) */
     float texM[NR_STAGES][16];
@@ -187,19 +178,6 @@ static CBTEXM s_texM;
 static CBLIGHT s_lightC;
 static int s_viewDirty = 1, s_passCValid, s_objDirty = 1, s_texMDirty = 1, s_lightDirty = 1;
 static float s_world[16];
-
-#define MB_CAMERA_SLOTS 32
-#define MB_OBJECT_SLOTS 32768
-typedef struct MBCAMHIST { const void *key; unsigned frame; int valid; float view[16], proj[16], previousView[16], previousProj[16]; } MBCAMHIST;
-typedef struct MBOBJHIST { const void *key; unsigned frame; float current[16], previous[16]; } MBOBJHIST;
-static MBCAMHIST s_mbCamera[MB_CAMERA_SLOTS];
-static MBOBJHIST *s_mbObjects;
-static unsigned s_mbObjectCount;
-static int s_mbObjectPending, s_mbObjectOverflow;
-static float s_mbPostView[16], s_mbPostProj[16], s_mbPostPrevView[16], s_mbPostPrevProj[16];
-static unsigned s_mbPostFrame;
-static int s_mbPostValid;
-
 
 /* the lights as the driver set them (nrLight / nrLightEnable) */
 static struct { int type, on; float diffuse[4], ambient[4], dir[3]; } s_lights[8];
@@ -253,9 +231,9 @@ static PSENT *s_psCache;
 static int s_nVs, s_nPs;
 
 static const char s_common[] =
-    "cbuffer CbView : register(b0) { float4 screen; row_major float4x4 view; row_major float4x4 proj; row_major float4x4 prevView; row_major float4x4 prevProj; };\n"
+    "cbuffer CbView : register(b0) { float4 screen; row_major float4x4 view; row_major float4x4 proj; };\n"
     "cbuffer CbPass : register(b1) { float4 tfactor; float4 fogColor; float4 fogParam; };\n"
-    "cbuffer CbObj : register(b2) { row_major float4x4 world; row_major float4x4 normalWV; row_major float4x4 prevWorld; float4 motion; };\n"
+    "cbuffer CbObj : register(b2) { row_major float4x4 world; row_major float4x4 normalWV; };\n"
     "cbuffer CbTexM : register(b3) { row_major float4x4 texM[4]; };\n"
     "cbuffer CbLight : register(b4) { float4 ambient; float4 matDiffuse; float4 matAmbient; float4 matEmissive;\n"
     "  float4 lDir[2]; float4 lDiffuse[2]; float4 lAmbient[2]; uint4 lCount; };\n"
@@ -271,11 +249,11 @@ static const char s_common[] =
 /* the interpolants: the original's (the colour, the stages' coordinates), or (modern) d8d3d11.c's whole PSIn */
 static const char s_psInMin[] =
     "struct PSIn { float4 pos : SV_Position; float4 col : COLOR; float4 tc0 : TEXCOORD0; float4 tc1 : TEXCOORD1;\n"
-    "  float4 tc2 : TEXCOORD2; float4 tc3 : TEXCOORD3; noperspective float2 motion : TEXCOORD9; };\n";
+    "  float4 tc2 : TEXCOORD2; float4 tc3 : TEXCOORD3; };\n";
 static const char s_psInFull[] =
     "struct PSIn { float4 pos : SV_Position; float4 col : COLOR; float4 tc0 : TEXCOORD0; float4 tc1 : TEXCOORD1;\n"
     "  float4 tc2 : TEXCOORD2; float4 tc3 : TEXCOORD3; float4 spos : TEXCOORD4; float4 wpos : TEXCOORD5;\n"
-    "  float4 aux : TEXCOORD6; float clip : SV_ClipDistance0; float3 wn : TEXCOORD7; float3 wv : TEXCOORD8; noperspective float2 motion : TEXCOORD9; };\n";
+    "  float4 aux : TEXCOORD6; float clip : SV_ClipDistance0; float3 wn : TEXCOORD7; float3 wv : TEXCOORD8; };\n";
 static const char s_vsFx[] =
     "cbuffer CbFxV : register(b5) { row_major float4x4 shadowVP; float4 clipPlane; };\n";
 
@@ -680,7 +658,7 @@ static int genVS(const VSKEY *k, SBUF *b, D3D11_INPUT_ELEMENT_DESC *el)
               "PSIn vsmain(VSIn i) {\n  PSIn o; float w = 1.0 / i.pos.w;\n"
               "  o.pos = float4(((i.pos.x + 0.5 - screen.z) * screen.x - 1.0) * w, (1.0 - (i.pos.y + 0.5 - screen.w) * screen.y) * w,\n"
               "                 i.pos.z * w, w);\n"
-              "  o.col = i.col.zyxw; o.tc0 = 0; o.tc1 = 0; o.tc2 = 0; o.tc3 = 0; o.motion = 0;\n");
+              "  o.col = i.col.zyxw; o.tc0 = 0; o.tc1 = 0; o.tc2 = 0; o.tc3 = 0;\n");
         if (k->full)                /* (d8d3d11.c vsmain: no world position, normal, shadow, clip) */
             sb(b, "  o.spos = 0; o.wpos = 0; o.aux = float4(0, 0, 0, 1); o.clip = 1; o.wn = 0; o.wv = 0;\n");
         for (s = 0; s < k->n; s++)
@@ -712,19 +690,8 @@ static int genVS(const VSKEY *k, SBUF *b, D3D11_INPUT_ELEMENT_DESC *el)
                               "  float4 wp = vegFolWind(mul(float4(i.pos, 1), world), vid, folC, folE, folQ);\n"
              : k->full      ? "PSIn vsmain(VSIn i, uint vid : SV_VertexID) {\n  PSIn o; float4 wp = mul(float4(i.pos, 1), world);\n"
                             : "PSIn vsmain(VSIn i) {\n  PSIn o; float4 wp = mul(float4(i.pos, 1), world);\n");
-        sb(b, "  precise float4 cp = mul(mul(wp, view), proj); o.pos = cp;\n");
-        if (k->dfx & 6) {           /* foliage sway / fur shells have no previous deformed vertex stream */
-            sbs(b, "  o.motion = 0;\n");
-        } else {
-            sbs(b, "  if (motion.x == 2.0 || motion.x == 3.0) {\n"
-                   "    float4 oldWp = mul(float4(i.pos, 1), prevWorld);\n"
-                   "    float4 oldCp = mul(mul(oldWp, view), proj);\n"
-                   "    if (cp.w > 1e-6 && oldCp.w > 1e-6)\n"
-                   "      o.motion = float2((cp.x / cp.w - oldCp.x / oldCp.w) * 0.5 * motion.y, -(cp.y / cp.w - oldCp.y / oldCp.w) * 0.5 * motion.z);\n"
-                   "    else o.motion = 0;\n"
-                   "  } else o.motion = 0;\n");
-        }
-        sbs(b, "  float4 vc = 1; float ratio = 1;\n");
+        sb(b, "  precise float4 cp = mul(mul(wp, view), proj); o.pos = cp;\n"
+              "  float4 vc = 1; float ratio = 1;\n");
         if (hasD)
             sb(b, "  vc = i.col.zyxw;\n");
         if (k->lighting || needN) {
@@ -849,7 +816,6 @@ static void genPS(const PSKEY *k, SBUF *b)
         sbs(b, "#define DEPTH_MS 1\n");
     sbs(b, s_common);
     sbs(b, (k->fx & PF_FULL) ? s_psInFull : s_psInMin);
-    sbs(b, "struct PSOut { float4 color : SV_Target0; float2 motion : SV_Target1; };\n");
     if (k->fx)
         sbs(b, s_fxLib);
     if (k->fx & PF_SH)
@@ -877,10 +843,10 @@ static void genPS(const PSKEY *k, SBUF *b)
         sbs(b, g_nfurPsIn);
     }
     if ((k->fx & PF_FUR) || ((k->fx & PF_FOL) && k->at && folCoverage()))   /* (... alpha to coverage) */
-        sbs(b, "PSOut psmain(PSIn i, out uint cov : SV_Coverage) {\n  PSOut o; cov = 0xffffffffu;\n"
+        sbs(b, "float4 psmain(PSIn i, out uint cov : SV_Coverage) : SV_Target {\n  cov = 0xffffffffu;\n"
                "  float4 d = i.col, cur = i.col, tf = tfactor; float aoW = 1;\n");
     else
-        sbs(b, "PSOut psmain(PSIn i) {\n  PSOut o; float4 d = i.col, cur = i.col, tf = tfactor; float aoW = 1;\n");
+        sbs(b, "float4 psmain(PSIn i) : SV_Target {\n  float4 d = i.col, cur = i.col, tf = tfactor; float aoW = 1;\n");
     if (k->fx & PF_SSS)
         sbs(b, "  float3 sssB = 1; float2 sssT = 0;\n");
     if (k->fx & (PF_MAT | PF_SN | PF_PL))
@@ -1003,7 +969,7 @@ static void genPS(const PSKEY *k, SBUF *b)
         sbs(b, s_fxAo);
     if (k->fx & PF_SKY)
         sbs(b, s_skyFxEnd);
-    sbs(b, "  o.color = cur; o.motion = i.motion; return o;\n}\n");
+    sbs(b, "  return cur;\n}\n");
 }
 
 /* the shaders of the keys: made by the workers ahead, or now (2026-12-29) */
@@ -1057,9 +1023,6 @@ static ID3D11BlendState *blendState(int on, unsigned src, unsigned dst, int ao, 
     if (s_blendSt[key])
         return s_blendSt[key];
     memset(&bd, 0, sizeof(bd));
-    /* The motion-vector MRT must use its own blend description. Without independent blending,
-     * D3D11 reuses RT0's alpha state for RT1 and transparent objects can lose their vectors. */
-    bd.IndependentBlendEnable = TRUE;
     bd.RenderTarget[0].BlendEnable = on ? TRUE : FALSE;
     bd.RenderTarget[0].SrcBlend = blendColor(src);
     bd.RenderTarget[0].DestBlend = blendColor(dst);
@@ -1068,9 +1031,6 @@ static ID3D11BlendState *blendState(int on, unsigned src, unsigned dst, int ao, 
     bd.RenderTarget[0].DestBlendAlpha = blendAlpha(dst);
     bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
     bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
-    /* The motion-vector MRT is independent of the colour blend state; every drawn 3D fragment writes its vector. */
-    bd.RenderTarget[1].BlendEnable = FALSE;
-    bd.RenderTarget[1].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     if (!on) {
         bd.RenderTarget[0].SrcBlend = bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
         bd.RenderTarget[0].DestBlend = bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ZERO;
@@ -2286,70 +2246,12 @@ static void normalMatrix(void)
 
 void nrWorld(const float *m)
 {
-    int changed = memcmp(s_world, m, sizeof(s_world)) != 0;
-    /* A world without a temporal object key is static from the blur pass's point of view. */
-    /* Only a change of world transform starts a new untracked object. Repeated SetTransform(WORLD)
-     * calls for the same object in one frame must not erase the previous matrix registered by
-     * nrMotionObject() before its material / detail / emissive sub-passes. */
-    if (changed && (g_modern.motionBlur == 2 || g_modern.motionBlur == 3) && !s_mbObjectPending &&
-        memcmp(s_obj.prevWorld, m, sizeof(s_obj.prevWorld))) {
-        memcpy(s_obj.prevWorld, m, sizeof(s_obj.prevWorld));
-        s_objDirty = 1;
-    }
-    s_mbObjectPending = 0;
-    s_obj.motion[0] = (float)g_modern.motionBlur;
-    if (!changed)
+    if (!memcmp(s_world, m, sizeof(s_world)))
         return;
     flush2D();
     memcpy(s_world, m, sizeof(s_world));
     memcpy(s_obj.world, m, sizeof(s_world));
     normalMatrix();
-    s_objDirty = 1;
-}
-
-void nrMotionObject(const void *key, const float *world)
-{
-    unsigned h, probe;
-    MBOBJHIST *e = NULL;
-    unsigned frame = (unsigned)s_presentN;
-    int objectMode = g_modern.motionBlur == 2 || g_modern.motionBlur == 3;
-    if (!world || !objectMode)
-        return;
-    /* Reflection, shadow and other off-screen draws must not update the main scene's object history.
-     * nrWorld() will treat an untracked transform as static for that auxiliary pass. */
-    if (s_rtv != s_frameRtv || g_d8.offTarget || g_d8.shPass)
-        return;
-    if (!key || !s_mbObjects) {
-        memcpy(s_obj.prevWorld, world, sizeof(s_obj.prevWorld));
-        s_mbObjectPending = 1;
-        s_objDirty = 1;
-        return;
-    }
-    h = (unsigned)(((uintptr_t)key >> 4) * 2654435761u) & (MB_OBJECT_SLOTS - 1);
-    for (probe = 0; probe < MB_OBJECT_SLOTS; probe++) {
-        MBOBJHIST *q = &s_mbObjects[(h + probe) & (MB_OBJECT_SLOTS - 1)];
-        if (!q->key || q->key == key) { e = q; break; }
-    }
-    if (!e) {
-        if (!s_mbObjectOverflow) {
-            s_mbObjectOverflow = 1;
-            logMsg("native: MotionBlur object history is full; new objects will not blur until the next run");
-        }
-        memcpy(s_obj.prevWorld, world, sizeof(s_obj.prevWorld));
-    } else if (e->key == key && e->frame == frame) {
-        /* The base, dirt and detail passes can draw the same object more than once in a frame. */
-        memcpy(s_obj.prevWorld, e->previous, sizeof(s_obj.prevWorld));
-    } else {
-        if (e->key == key && e->frame + 1 == frame)
-            memcpy(e->previous, e->current, sizeof(e->previous));
-        else
-            memcpy(e->previous, world, sizeof(e->previous));
-        if (!e->key) { e->key = key; s_mbObjectCount++; }
-        e->frame = frame;
-        memcpy(e->current, world, sizeof(e->current));
-        memcpy(s_obj.prevWorld, e->previous, sizeof(s_obj.prevWorld));
-    }
-    s_mbObjectPending = 1;
     s_objDirty = 1;
 }
 
@@ -2366,61 +2268,6 @@ void nrCamera(const float *view, const float *proj)
     s_viewDirty = 1;
     normalMatrix();
     s_objDirty = 1;
-}
-
-void nrMotionCamera(const void *cameraKey, const float *view, const float *proj)
-{
-    MBCAMHIST *h = NULL;
-    unsigned frame = (unsigned)s_presentN, hash, probe;
-    if (!cameraKey || !view || !proj || (g_modern.motionBlur != 1 && g_modern.motionBlur != 3))
-        return;
-    /* Do not let a reflection/shadow/auxiliary camera overwrite the primary camera history. */
-    if (s_rtv != s_frameRtv || g_d8.offTarget || g_d8.shPass)
-        return;
-    hash = (unsigned)(((uintptr_t)cameraKey >> 4) * 2654435761u) & (MB_CAMERA_SLOTS - 1);
-    for (probe = 0; probe < MB_CAMERA_SLOTS; probe++) {
-        MBCAMHIST *q = &s_mbCamera[(hash + probe) & (MB_CAMERA_SLOTS - 1)];
-        if (!q->key || q->key == cameraKey) { h = q; break; }
-    }
-    if (!h) {
-        static int warned;
-        if (!warned) {
-            warned = 1;
-            logMsg("native: MotionBlur camera history is full; camera blur is reset for new views");
-        }
-        memcpy(s_view.prevView, view, sizeof(s_view.prevView));
-        memcpy(s_view.prevProj, proj, sizeof(s_view.prevProj));
-        memcpy(s_mbPostPrevView, view, sizeof(s_mbPostPrevView));
-        memcpy(s_mbPostPrevProj, proj, sizeof(s_mbPostPrevProj));
-    } else {
-        if (h->key == cameraKey && h->frame == frame && h->valid) {
-            /* A second pass of the same view in this frame keeps the frame-start history. */
-            memcpy(s_view.prevView, h->previousView, sizeof(s_view.prevView));
-            memcpy(s_view.prevProj, h->previousProj, sizeof(s_view.prevProj));
-        } else {
-            if (h->key == cameraKey && h->valid && h->frame + 1 == frame) {
-                memcpy(h->previousView, h->view, sizeof(h->previousView));
-                memcpy(h->previousProj, h->proj, sizeof(h->previousProj));
-            } else {
-                memcpy(h->previousView, view, sizeof(h->previousView));
-                memcpy(h->previousProj, proj, sizeof(h->previousProj));
-            }
-            h->key = cameraKey;
-            h->frame = frame;
-            h->valid = 1;
-            memcpy(s_view.prevView, h->previousView, sizeof(s_view.prevView));
-            memcpy(s_view.prevProj, h->previousProj, sizeof(s_view.prevProj));
-        }
-        memcpy(h->view, view, sizeof(h->view));
-        memcpy(h->proj, proj, sizeof(h->proj));
-    }
-    memcpy(s_mbPostView, view, sizeof(s_mbPostView));
-    memcpy(s_mbPostProj, proj, sizeof(s_mbPostProj));
-    memcpy(s_mbPostPrevView, s_view.prevView, sizeof(s_mbPostPrevView));
-    memcpy(s_mbPostPrevProj, s_view.prevProj, sizeof(s_mbPostPrevProj));
-    s_mbPostFrame = frame;
-    s_mbPostValid = 1;
-    s_viewDirty = 1;
 }
 
 void nrTexMatrix(int stage, const float *m)
@@ -2449,9 +2296,6 @@ void nrViewport(int x, int y, int w, int h)
         return;
     flush2D();
     s_vpX = x, s_vpY = y, s_vpW = w, s_vpH = h;
-    s_obj.motion[1] = (float)w / (float)(s_tgtW > 0 ? s_tgtW : 1);
-    s_obj.motion[2] = (float)h / (float)(s_tgtH > 0 ? s_tgtH : 1);
-    s_objDirty = 1;
     s_view.screen[0] = 2.0f / (float)(w ? w : 1);
     s_view.screen[1] = 2.0f / (float)(h ? h : 1);
     s_view.screen[2] = (float)x;
@@ -2686,13 +2530,10 @@ static int makeBuffers(void)
 
 static void aaMode(void);           /* (the modern features, further down) */
 static int makeTargets(void);
-static int motionTargetsInit(void);
-static void motionTargetsRelease(void);
 static void fxInit(void);
 static void fxRelease(void);
 static void dfxFrameBind(void);
 static void finishFrame(void);
-static void bindTargets(void);
 
 /* (2026-12-13: VSync=off without a refresh-rate cap - the same as d8d3d11.c tearingSupported: a windowed flip-model
  * swap chain is held at the monitor's rate by the DWM unless it allows tearing) */
@@ -2749,17 +2590,6 @@ int nrInit(HWND hwnd, int width, int height, int vsync)
         logErr("native: no frame targets (%ix%i, %i sample(s))", width, height, s_samples);
         return 0;
     }
-    if (g_modern.motionBlur && !motionTargetsInit()) {
-        logErr("native: MotionBlur targets unavailable; the effect is disabled");
-        g_modern.motionBlur = 0;
-    }
-    if ((g_modern.motionBlur == 2 || g_modern.motionBlur == 3) && !s_mbObjects) {
-        s_mbObjects = (MBOBJHIST *)memCalloc(MB_OBJECT_SLOTS, sizeof(MBOBJHIST));
-        if (!s_mbObjects) {
-            logErr("native: MotionBlur object history unavailable; object blur is disabled");
-            g_modern.motionBlur = g_modern.motionBlur == 3 ? 1 : 0;
-        }
-    }
     if (!s_scCsMade) {
         InitializeCriticalSection(&s_scCs);
         s_scCsMade = 1;
@@ -2776,8 +2606,6 @@ int nrInit(HWND hwnd, int width, int height, int vsync)
     memset(s_world, 0, sizeof(s_world));
     s_world[0] = s_world[5] = s_world[10] = s_world[15] = 1.0f;
     memcpy(s_obj.world, s_world, sizeof(s_world));
-    memcpy(s_obj.prevWorld, s_world, sizeof(s_world));
-    s_obj.motion[0] = (float)g_modern.motionBlur;
     s_vpX = s_vpY = -1;
     nrViewport(0, 0, width, height);
     {
@@ -2813,11 +2641,6 @@ void nrTerm(void)
     clrRelease();
     gtRelease();
     fxRelease();
-    motionTargetsRelease();
-    memFree(s_mbObjects);
-    s_mbObjects = NULL;
-    s_mbObjectCount = 0;
-    memset(s_mbCamera, 0, sizeof(s_mbCamera));
     if (s_ctx)
         ID3D11DeviceContext_ClearState(s_ctx);
     for (i = 0; i < (int)(sizeof(s_blendSt) / sizeof(s_blendSt[0])); i++)
@@ -2865,7 +2688,6 @@ void nrTerm(void)
     s_rtv = NULL;
     s_dsv = NULL;
     RELEASE(s_frameDsv, ID3D11DepthStencilView);
-    RELEASE(s_depthSrv, ID3D11ShaderResourceView);
     RELEASE(s_depth, ID3D11Texture2D);
     RELEASE(s_frameRtv, ID3D11RenderTargetView);
     RELEASE(s_backRtv, ID3D11RenderTargetView);
@@ -3097,11 +2919,6 @@ static void gtFrameEnd(int64_t tPresent0, int64_t tPresent1)
 void nrBeginFrame(void)
 {
     ID3D11Buffer *vs[6], *ps[11];
-    s_mbPostValid = 0;
-    s_mbPostFrame = (unsigned)s_presentN;
-    s_mbObjectPending = 0;
-    s_obj.motion[0] = (float)g_modern.motionBlur;
-    s_objDirty = 1;
     if (!s_ctx)
         return;
     if (s_gtOn != 0)
@@ -3112,11 +2929,7 @@ void nrBeginFrame(void)
     s_dsv = s_frameDsv;
     s_tgtW = s_width;
     s_tgtH = s_height;
-    bindTargets();                 /* also binds the motion-vector MRT when the main scene target is active */
-    if (s_mbRtv && g_modern.motionBlur) {
-        const float zero[4] = {0, 0, 0, 0};
-        ID3D11DeviceContext_ClearRenderTargetView(s_ctx, s_mbRtv, zero);
-    }
+    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_rtv, s_dsv);   /* (flip model unbinds on Present) */
     s_vpX = -1;
     nrViewport(0, 0, s_width, s_height);
     vs[0] = s_cbView;
@@ -3352,11 +3165,7 @@ static void afterPass(void)
 static void bindTargets(void)
 {
     D3D11_VIEWPORT vp;
-    if (s_mbRtv && g_modern.motionBlur && s_rtv == s_frameRtv && !g_d8.offTarget && !g_d8.shPass) {
-        ID3D11RenderTargetView *rt[2] = {s_rtv, s_mbRtv};
-        ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 2, rt, s_dsv);
-    } else
-        ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_rtv, s_dsv);
+    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_rtv, s_dsv);
     vp.TopLeftX = (float)s_vpX;
     vp.TopLeftY = (float)s_vpY;
     vp.Width = (float)s_vpW;
@@ -3404,7 +3213,6 @@ static int makeTargets(void)
     ID3D11Texture2D *back = NULL;
     D3D11_TEXTURE2D_DESC dd;
     D3D11_DEPTH_STENCIL_VIEW_DESC dv;
-    D3D11_SHADER_RESOURCE_VIEW_DESC dsv;
     if (FAILED(IDXGISwapChain_GetBuffer(s_swap, 0, &IID_ID3D11Texture2D, (void **)&back)))
         return 0;
     if (FAILED(ID3D11Device_CreateRenderTargetView(s_dev, (ID3D11Resource *)back, NULL, &s_backRtv))) {
@@ -3432,83 +3240,16 @@ static int makeTargets(void)
         ID3D11RenderTargetView_AddRef(s_frameRtv);
     }
     dd.Format = DXGI_FORMAT_R24G8_TYPELESS;
-    dd.BindFlags = D3D11_BIND_DEPTH_STENCIL | (g_modern.motionBlur ? D3D11_BIND_SHADER_RESOURCE : 0);
+    dd.BindFlags = D3D11_BIND_DEPTH_STENCIL;
     memset(&dv, 0, sizeof(dv));
     dv.Format = DXGI_FORMAT_D24_UNORM_S8_UINT;
     dv.ViewDimension = s_samples > 1 ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
     if (FAILED(ID3D11Device_CreateTexture2D(s_dev, &dd, NULL, &s_depth)) ||
         FAILED(ID3D11Device_CreateDepthStencilView(s_dev, (ID3D11Resource *)s_depth, &dv, &s_frameDsv)))
         return 0;
-    if (g_modern.motionBlur) {
-        memset(&dsv, 0, sizeof(dsv));
-        dsv.Format = DXGI_FORMAT_R24_UNORM_X8_TYPELESS;
-        dsv.ViewDimension = s_samples > 1 ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D;
-        if (s_samples == 1) {
-            dsv.Texture2D.MostDetailedMip = 0;
-            dsv.Texture2D.MipLevels = 1;
-        }
-        if (FAILED(ID3D11Device_CreateShaderResourceView(s_dev, (ID3D11Resource *)s_depth, &dsv, &s_depthSrv))) {
-            logErr("native: MotionBlur depth view unavailable; the effect is disabled");
-            g_modern.motionBlur = 0;
-        }
-    }
     s_rtv = s_frameRtv;
     s_dsv = s_frameDsv;
     return 1;
-}
-
-static int motionTargetsInit(void)
-{
-    D3D11_TEXTURE2D_DESC td;
-    D3D11_RENDER_TARGET_VIEW_DESC rd;
-    D3D11_SHADER_RESOURCE_VIEW_DESC sd;
-    UINT levels = 0;
-    DXGI_FORMAT format = DXGI_FORMAT_R16G16_FLOAT;
-    if (!g_modern.motionBlur)
-        return 1;
-    if (s_samples > 1 && (FAILED(ID3D11Device_CheckMultisampleQualityLevels(s_dev, format, (UINT)s_samples, &levels)) || !levels))
-        format = DXGI_FORMAT_R32G32_FLOAT;
-    if (s_samples > 1 && (FAILED(ID3D11Device_CheckMultisampleQualityLevels(s_dev, format, (UINT)s_samples, &levels)) || !levels))
-        return 0;
-    s_mbFormat = format;
-    memset(&td, 0, sizeof(td));
-    td.Width = (UINT)s_width;
-    td.Height = (UINT)s_height;
-    td.MipLevels = td.ArraySize = 1;
-    td.Format = format;
-    td.SampleDesc.Count = (UINT)s_samples;
-    td.Usage = D3D11_USAGE_DEFAULT;
-    td.BindFlags = D3D11_BIND_RENDER_TARGET | (s_samples == 1 ? D3D11_BIND_SHADER_RESOURCE : 0);
-    if (FAILED(ID3D11Device_CreateTexture2D(s_dev, &td, NULL, s_samples == 1 ? &s_mbTex : &s_mbMsTex)))
-        return 0;
-    memset(&rd, 0, sizeof(rd));
-    rd.Format = format;
-    rd.ViewDimension = s_samples > 1 ? D3D11_RTV_DIMENSION_TEXTURE2DMS : D3D11_RTV_DIMENSION_TEXTURE2D;
-    if (FAILED(ID3D11Device_CreateRenderTargetView(s_dev, (ID3D11Resource *)(s_samples > 1 ? s_mbMsTex : s_mbTex), &rd, &s_mbRtv)))
-        return 0;
-    if (s_samples > 1) {
-        td.SampleDesc.Count = 1;
-        td.BindFlags = D3D11_BIND_SHADER_RESOURCE;
-        if (FAILED(ID3D11Device_CreateTexture2D(s_dev, &td, NULL, &s_mbTex)))
-            return 0;
-    }
-    memset(&sd, 0, sizeof(sd));
-    sd.Format = format;
-    sd.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-    sd.Texture2D.MipLevels = 1;
-    if (FAILED(ID3D11Device_CreateShaderResourceView(s_dev, (ID3D11Resource *)s_mbTex, &sd, &s_mbSrv)))
-        return 0;
-    logMsg("native: MotionBlur vectors ready (%ix%i, %i sample(s), %s)", s_width, s_height, s_samples,
-           format == DXGI_FORMAT_R16G16_FLOAT ? "RG16F" : "RG32F");
-    return 1;
-}
-
-static void motionTargetsRelease(void)
-{
-    RELEASE(s_mbSrv, ID3D11ShaderResourceView);
-    RELEASE(s_mbRtv, ID3D11RenderTargetView);
-    RELEASE(s_mbMsTex, ID3D11Texture2D);
-    RELEASE(s_mbTex, ID3D11Texture2D);
 }
 
 static int fxaaInit(void)
@@ -4303,7 +4044,6 @@ static int waterInit(void)
     if (s_samples > 1)
         sbs(&b, "#define DEPTH_MS 1\n");
     sbs(&b, s_common);
-    sbs(&b, "struct PSOut { float4 color : SV_Target0; float2 motion : SV_Target1; };\n");
     sbs(&b, s_psInFull);
     sbs(&b, s_fxWater);
     ps = b.p ? compileHlsl(b.p, b.n, "pswater", "ps_4_1") : NULL;
@@ -4317,8 +4057,6 @@ static int waterInit(void)
     }
     ID3D10Blob_Release(ps);
     memset(&bd, 0, sizeof(bd));
-    /* Water's colour is alpha blended, while its motion vector is written to a separate MRT. */
-    bd.IndependentBlendEnable = TRUE;
     bd.RenderTarget[0].BlendEnable = TRUE;
     bd.RenderTarget[0].SrcBlend = D3D11_BLEND_ONE;
     bd.RenderTarget[0].DestBlend = D3D11_BLEND_SRC_ALPHA;
@@ -4326,8 +4064,6 @@ static int waterInit(void)
     bd.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
     bd.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
     bd.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
-    bd.RenderTarget[1].BlendEnable = FALSE;
-    bd.RenderTarget[1].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     bd.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     memset(&dd, 0, sizeof(dd));
     dd.DepthEnable = TRUE;
@@ -4659,11 +4395,7 @@ static void ssaoApply(float radius, float strength)
         ID3D11DeviceContext_Draw(s_ctx, 3, 0);
     }
     ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 3, none);     /* the frame x (1 - ao) */
-    if (s_mbRtv && g_modern.motionBlur && s_rtv == s_frameRtv && !g_d8.offTarget && !g_d8.shPass) {
-        ID3D11RenderTargetView *rt[2] = {s_rtv, s_mbRtv};
-        ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 2, rt, NULL);
-    } else
-        ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_rtv, NULL);
+    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_rtv, NULL);
     ID3D11DeviceContext_RSSetViewports(s_ctx, 1, &saved);
     srv[2] = s_aoSrv[0];
     ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 3, srv);
@@ -4677,7 +4409,7 @@ static void ssaoApply(float radius, float strength)
     ID3D11DeviceContext_PSSetShader(s_ctx, s_aoCompPs, NULL, 0);
     ID3D11DeviceContext_Draw(s_ctx, 3, 0);
     ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 3, none);
-    bindTargets();
+    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_rtv, s_dsv);
     afterPass();
 }
 
@@ -4693,97 +4425,15 @@ void nrSsaoApply(float radius, float strength)
 /* ---- tone mapping and bloom ([Graphics] ToneMap / Bloom; d8d3d11.c's: b10, t16 / t17, s7) ---- */
 
 typedef struct CBPF {
-    float vp[4], size[4], par[4], par2[4], motion[4];
-    float invViewProj[16], prevViewProj[16];
+    float vp[4], size[4], par[4], par2[4];
 } CBPF;
-
-/* mtxInverse() in phys/rbody.c is for affine world transforms (its determinant assumes m[15] == 1).
- * A view-projection matrix is perspective and has m[15] == 0, so that routine always rejects it.
- * Use a full 4x4 Gauss-Jordan inverse for temporal reprojection. */
-static int motionInverse44(const float *m, float *out)
-{
-    double a[4][8];
-    int r, c, k;
-    for (r = 0; r < 4; r++) {
-        for (c = 0; c < 4; c++)
-            a[r][c] = m[r * 4 + c];
-        for (c = 0; c < 4; c++)
-            a[r][c + 4] = r == c ? 1.0 : 0.0;
-    }
-    for (c = 0; c < 4; c++) {
-        int pivot = c;
-        double best = fabs(a[c][c]);
-        for (r = c + 1; r < 4; r++) {
-            double v = fabs(a[r][c]);
-            if (v > best) best = v, pivot = r;
-        }
-        if (best < 1e-12)
-            return 0;
-        if (pivot != c)
-            for (k = 0; k < 8; k++) {
-                double t = a[c][k]; a[c][k] = a[pivot][k]; a[pivot][k] = t;
-            }
-        {
-            double d = a[c][c];
-            for (k = 0; k < 8; k++) a[c][k] /= d;
-        }
-        for (r = 0; r < 4; r++) if (r != c) {
-            double d = a[r][c];
-            for (k = 0; k < 8; k++) a[r][k] -= d * a[c][k];
-        }
-    }
-    for (r = 0; r < 4; r++)
-        for (c = 0; c < 4; c++)
-            out[r * 4 + c] = (float)a[r][c + 4];
-    return 1;
-}
-
-static void motionMul44(const float *a, const float *b, float *out)
-{
-    int r, c, k;
-    float t[16];
-    for (r = 0; r < 4; r++)
-        for (c = 0; c < 4; c++) {
-            float v = 0.0f;
-            for (k = 0; k < 4; k++)
-                v += a[r * 4 + k] * b[k * 4 + c];
-            t[r * 4 + c] = v;
-        }
-    memcpy(out, t, sizeof(t));
-}
-
-static int motionPostMatrices(CBPF *c)
-{
-    float currentVP[16], previousVP[16];
-    static const float ident[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
-    const float *view = s_mbPostView, *proj = s_mbPostProj;
-    const float *prevView = s_mbPostPrevView, *prevProj = s_mbPostPrevProj;
-    /* d8PostFx() is called from gmscene.c before d8Present()/nrPresent(). The current scene
-     * and its camera history therefore carry the same present number, not the next one. */
-    if (!s_mbPostValid || s_mbPostFrame != (unsigned)s_presentN) {
-        memset(c->invViewProj, 0, sizeof(c->invViewProj));
-        memcpy(c->invViewProj, ident, sizeof(ident));
-        memset(c->prevViewProj, 0, sizeof(c->prevViewProj));
-        memcpy(c->prevViewProj, ident, sizeof(ident));
-        return 0;
-    }
-    motionMul44(view, proj, currentVP);
-    motionMul44(prevView, prevProj, previousVP);
-    if (!motionInverse44(currentVP, c->invViewProj)) {
-        memcpy(c->invViewProj, ident, sizeof(ident));
-        memcpy(c->prevViewProj, ident, sizeof(ident));
-        return 0;
-    }
-    memcpy(c->prevViewProj, previousVP, sizeof(previousVP));
-    return 1;
-}
 
 static int s_pfState, s_pfQW, s_pfQH;
 static ID3D11VertexShader *s_pfVs;
-static ID3D11PixelShader *s_pfPs[4];
-static ID3D11Texture2D *s_pfColor, *s_pfMotionColor, *s_pfT[2];
-static ID3D11ShaderResourceView *s_pfColorSrv, *s_pfMotionSrv, *s_pfSrv[2];
-static ID3D11RenderTargetView *s_pfMotionRtv, *s_pfRtv[2];
+static ID3D11PixelShader *s_pfPs[3];
+static ID3D11Texture2D *s_pfColor, *s_pfT[2];
+static ID3D11ShaderResourceView *s_pfColorSrv, *s_pfSrv[2];
+static ID3D11RenderTargetView *s_pfRtv[2];
 static ID3D11Buffer *s_pfCb;
 static ID3D11SamplerState *s_pfSmp;
 static ID3D11BlendState *s_pfBlend;
@@ -4794,16 +4444,13 @@ static void pfRelease(void)
 {
     int k;
     RELEASE(s_pfColorSrv, ID3D11ShaderResourceView);
-    RELEASE(s_pfMotionRtv, ID3D11RenderTargetView);
-    RELEASE(s_pfMotionSrv, ID3D11ShaderResourceView);
-    RELEASE(s_pfMotionColor, ID3D11Texture2D);
     RELEASE(s_pfColor, ID3D11Texture2D);
     for (k = 0; k < 2; k++) {
         RELEASE(s_pfRtv[k], ID3D11RenderTargetView);
         RELEASE(s_pfSrv[k], ID3D11ShaderResourceView);
         RELEASE(s_pfT[k], ID3D11Texture2D);
     }
-    for (k = 0; k < 4; k++)
+    for (k = 0; k < 3; k++)
         RELEASE(s_pfPs[k], ID3D11PixelShader);
     RELEASE(s_pfVs, ID3D11VertexShader);
     RELEASE(s_pfCb, ID3D11Buffer);
@@ -4816,7 +4463,7 @@ static void pfRelease(void)
 
 static int pfInit(void)
 {
-    static const char *const entry[4] = {"psmotion", "psbright", "psblur", "pscomp"};
+    static const char *const entry[3] = {"psbright", "psblur", "pscomp"};
     D3D11_TEXTURE2D_DESC td;
     D3D11_BLEND_DESC bd;
     D3D11_DEPTH_STENCIL_DESC dd;
@@ -4830,7 +4477,7 @@ static int pfInit(void)
     s_pfState = -1;
     if (!(s_pfVs = (ID3D11VertexShader *)passShader(s_pfShader, "vspf", "vs_4_0", 0)))
         return 0;
-    for (k = 0; k < 4; k++)
+    for (k = 0; k < 3; k++)
         if (!(s_pfPs[k] = (ID3D11PixelShader *)passShader(s_pfShader, entry[k], "ps_4_0", 0)))
             return 0;
     memset(&bd, 0, sizeof(bd));
@@ -4868,18 +4515,6 @@ static int pfInit(void)
     if (FAILED(ID3D11Device_CreateTexture2D(s_dev, &td, NULL, &s_pfColor)) ||
         FAILED(ID3D11Device_CreateShaderResourceView(s_dev, (ID3D11Resource *)s_pfColor, NULL, &s_pfColorSrv)))
         return 0;
-    if (g_modern.motionBlur) {
-        td.BindFlags = D3D11_BIND_SHADER_RESOURCE | D3D11_BIND_RENDER_TARGET;
-        if (FAILED(ID3D11Device_CreateTexture2D(s_dev, &td, NULL, &s_pfMotionColor)) ||
-            FAILED(ID3D11Device_CreateShaderResourceView(s_dev, (ID3D11Resource *)s_pfMotionColor, NULL, &s_pfMotionSrv)) ||
-            FAILED(ID3D11Device_CreateRenderTargetView(s_dev, (ID3D11Resource *)s_pfMotionColor, NULL, &s_pfMotionRtv))) {
-            logErr("native: MotionBlur resolve target unavailable; the effect is disabled");
-            g_modern.motionBlur = 0;
-            RELEASE(s_pfMotionRtv, ID3D11RenderTargetView);
-            RELEASE(s_pfMotionSrv, ID3D11ShaderResourceView);
-            RELEASE(s_pfMotionColor, ID3D11Texture2D);
-        }
-    }
     s_pfQW = (s_width + 3) / 4;
     s_pfQH = (s_height + 3) / 4;
     td.Width = (UINT)s_pfQW;
@@ -4894,31 +4529,26 @@ static int pfInit(void)
         ID3D11DeviceContext_ClearRenderTargetView(s_ctx, s_pfRtv[k], zero);
     }
     s_pfState = 1;
-    logMsg("native: postFX ready (%ix%i, bloom %ix%i, MotionBlur %s)", s_width, s_height, s_pfQW, s_pfQH,
-           g_modern.motionBlur == 1 ? "camera" : g_modern.motionBlur == 2 ? "object" : g_modern.motionBlur == 3 ? "both" : "off");
+    logMsg("native: tone mapping / bloom ready (%ix%i, bloom %ix%i)", s_width, s_height, s_pfQW, s_pfQH);
     return 1;
 }
 
 /* a view's camera pass is complete: its picture toned, the bloom added */
 static void postFx(void)
 {
-    ID3D11ShaderResourceView *none[5] = {NULL, NULL, NULL, NULL, NULL}, *srv[5];
-    ID3D11ShaderResourceView *sceneSrv;
+    ID3D11ShaderResourceView *none[2] = {NULL, NULL}, *srv[2];
     D3D11_VIEWPORT saved, vp;
     UINT nvp = 1;
     CBPF c;
     float bf[4] = {0, 0, 0, 0};
-    int k, v[4], motionOn;
+    int k, v[4];
     if (!s_ctx || g_d8.offTarget || g_d8.shPass || !s_vpW || !s_vpH || !pfInit())
         return;
     flush2D();
-    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 0, NULL, NULL);
-    if (!copyFrame(s_pfColor)) {
-        bindTargets();
+    if (!copyFrame(s_pfColor))
         return;
-    }
-    /* The resolved motion vectors and colour are sampled only after detaching the scene MRT. */
-    motionOn = g_modern.motionBlur && s_mbRtv && s_mbSrv && s_pfMotionRtv && s_pfMotionSrv && s_depthSrv;
+    /* the view's own rectangle (split screen: rendCamEnd has set the whole screen already, so each view's pass ran over
+     * both and the first view was mapped twice) */
     if (!drvCamView(v) || v[0] < 0 || v[1] < 0 || v[0] + v[2] > s_width || v[1] + v[3] > s_height)
         v[0] = s_vpX, v[1] = s_vpY, v[2] = s_vpW, v[3] = s_vpH;
     memset(&c, 0, sizeof(c));
@@ -4928,14 +4558,8 @@ static void postFx(void)
     c.par[0] = g_modern.exposure, c.par[1] = g_modern.bloom ? g_modern.bloomStrength : 0.0f;
     c.par[2] = g_modern.bloomThreshold, c.par[3] = (float)g_modern.toneMap;
     c.par2[0] = g_modern.saturation, c.par2[1] = g_modern.contrast;
-    c.motion[0] = g_modern.motionBlurStrength;
-    c.motion[1] = (float)g_modern.motionBlurSamples;
-    c.motion[2] = (float)g_modern.motionBlur;
-    c.motion[3] = (float)s_samples;
-    if (motionOn)
-        motionPostMatrices(&c);
     ID3D11DeviceContext_RSGetViewports(s_ctx, &nvp, &saved);
-    ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 5, none);
+    ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 2, none);
     ID3D11DeviceContext_IASetInputLayout(s_ctx, NULL);
     ID3D11DeviceContext_IASetPrimitiveTopology(s_ctx, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
     ID3D11DeviceContext_VSSetShader(s_ctx, s_pfVs, NULL, 0);
@@ -4944,27 +4568,7 @@ static void postFx(void)
     ID3D11DeviceContext_OMSetBlendState(s_ctx, s_pfBlend, bf, 0xffffffffu);
     ID3D11DeviceContext_PSSetConstantBuffers(s_ctx, 10, 1, &s_pfCb);
     ID3D11DeviceContext_PSSetSamplers(s_ctx, 7, 1, &s_pfSmp);
-    sceneSrv = s_pfColorSrv;
-    if (motionOn) {
-        ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 0, NULL, NULL);
-        if (s_samples > 1)
-            ID3D11DeviceContext_ResolveSubresource(s_ctx, (ID3D11Resource *)s_mbTex, 0,
-                                                   (ID3D11Resource *)s_mbMsTex, 0, s_mbFormat);
-        vp.TopLeftX = (float)v[0], vp.TopLeftY = (float)v[1], vp.Width = (float)v[2], vp.Height = (float)v[3];
-        vp.MinDepth = 0.0f, vp.MaxDepth = 1.0f;
-        ID3D11DeviceContext_RSSetViewports(s_ctx, 1, &vp);
-        ID3D11DeviceContext_UpdateSubresource(s_ctx, (ID3D11Resource *)s_pfCb, 0, NULL, &c, 0, 0);
-        ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_pfMotionRtv, NULL);
-        srv[0] = s_pfColorSrv, srv[1] = NULL, srv[2] = s_mbSrv;
-        srv[3] = s_samples > 1 ? NULL : s_depthSrv;
-        srv[4] = s_samples > 1 ? s_depthSrv : NULL;
-        ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 5, srv);
-        ID3D11DeviceContext_PSSetShader(s_ctx, s_pfPs[0], NULL, 0);
-        ID3D11DeviceContext_Draw(s_ctx, 3, 0);
-        ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 5, none);
-        sceneSrv = s_pfMotionSrv;
-    }
-    if (c.par[1] > 0.0f) {          /* the quarter-resolution bright and separable blur passes */
+    if (c.par[1] > 0.0f) {          /* (the quarter-resolution passes over the viewport's quarter) */
         vp.TopLeftX = (float)(v[0] / 4);
         vp.TopLeftY = (float)(v[1] / 4);
         vp.Width = (float)((v[0] + v[2] + 3) / 4 - v[0] / 4);
@@ -4974,34 +4578,35 @@ static void postFx(void)
         ID3D11DeviceContext_RSSetViewports(s_ctx, 1, &vp);
         ID3D11DeviceContext_UpdateSubresource(s_ctx, (ID3D11Resource *)s_pfCb, 0, NULL, &c, 0, 0);
         ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_pfRtv[0], NULL);
-        srv[0] = sceneSrv, srv[1] = NULL, srv[2] = NULL;
-        ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 3, srv);
-        ID3D11DeviceContext_PSSetShader(s_ctx, s_pfPs[1], NULL, 0);
+        srv[0] = s_pfColorSrv, srv[1] = NULL;
+        ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 2, srv);
+        ID3D11DeviceContext_PSSetShader(s_ctx, s_pfPs[0], NULL, 0);
         ID3D11DeviceContext_Draw(s_ctx, 3, 0);
-        for (k = 0; k < 4; k++) {
+        for (k = 0; k < 4; k++) {   /* the blur: across, down; then again with a wider step */
             float step = k < 2 ? 1.0f : 2.5f;
             c.par2[2] = (k & 1) ? 0.0f : step, c.par2[3] = (k & 1) ? step : 0.0f;
             ID3D11DeviceContext_UpdateSubresource(s_ctx, (ID3D11Resource *)s_pfCb, 0, NULL, &c, 0, 0);
-            ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 3, none);
+            ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 2, none);
             ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_pfRtv[(k & 1) ? 0 : 1], NULL);
             srv[1] = s_pfSrv[(k & 1) ? 1 : 0];
-            ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 3, srv);
-            ID3D11DeviceContext_PSSetShader(s_ctx, s_pfPs[2], NULL, 0);
+            ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 2, srv);
+            ID3D11DeviceContext_PSSetShader(s_ctx, s_pfPs[1], NULL, 0);
             ID3D11DeviceContext_Draw(s_ctx, 3, 0);
         }
     }
-    ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 5, none);
-    vp.TopLeftX = (float)v[0], vp.TopLeftY = (float)v[1], vp.Width = (float)v[2], vp.Height = (float)v[3];
-    vp.MinDepth = 0.0f, vp.MaxDepth = 1.0f;
+    ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 2, none);     /* the view's pixels */
+    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_rtv, NULL);
+    vp.TopLeftX = c.vp[0], vp.TopLeftY = c.vp[1], vp.Width = c.vp[2], vp.Height = c.vp[3];
+    vp.MinDepth = 0.0f;
+    vp.MaxDepth = 1.0f;
     ID3D11DeviceContext_RSSetViewports(s_ctx, 1, &vp);
     ID3D11DeviceContext_UpdateSubresource(s_ctx, (ID3D11Resource *)s_pfCb, 0, NULL, &c, 0, 0);
-    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_rtv, NULL);
-    srv[0] = sceneSrv, srv[1] = c.par[1] > 0.0f ? s_pfSrv[0] : NULL, srv[2] = NULL;
-    ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 3, srv);
-    ID3D11DeviceContext_PSSetShader(s_ctx, s_pfPs[3], NULL, 0);
+    srv[0] = s_pfColorSrv, srv[1] = s_pfSrv[0];
+    ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 2, srv);
+    ID3D11DeviceContext_PSSetShader(s_ctx, s_pfPs[2], NULL, 0);
     ID3D11DeviceContext_Draw(s_ctx, 3, 0);
-    ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 3, none);
-    bindTargets();
+    ID3D11DeviceContext_PSSetShaderResources(s_ctx, 16, 2, none);
+    ID3D11DeviceContext_OMSetRenderTargets(s_ctx, 1, &s_rtv, s_dsv);
     ID3D11DeviceContext_RSSetViewports(s_ctx, 1, &saved);
     afterPass();
 }

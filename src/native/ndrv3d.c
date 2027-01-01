@@ -239,8 +239,6 @@ static void camBegin(R3D_CAMERA *cam)
     else
         perspectiveFovLH(proj, cam->fovY, -(cam->winW / cam->winH), cam->zn, cam->zf);
     nrCamera(view, proj);
-    if (!g_drvReflPass && !g_drvHudPass && !g_drvShadowCast)
-        nrMotionCamera(cam, view, proj);
     memcpy(cam->proj, proj, sizeof(proj));
     nrViewport(ftol(cam->vpX), ftol(cam->vpY), ftol(cam->vpW), ftol(cam->vpH));
     if (!g_drvReflPass && !g_drvHudPass && (cam->flags & 1)) {
@@ -1918,7 +1916,6 @@ static int objDrawNow(R3DOBJ *o, int cull, int first, int count)
         g_drvZBias = 4;
     }
     drvSetZWrite(!(o->draw & 1) || (o->draw & 0x40));
-    nrMotionObject(o, o->world);
     nrWorld(o->world);
     s_worldIdent = 0;
     nvegFoliageObject(o);           /* (veg, [Nature] Foliage: its crown, nveg.c) */
@@ -2055,7 +2052,6 @@ int drvObjDrawDirt(R3DOBJ *o, TEXTURE *baseTex, TEXTURE *texA, TEXTURE *texB, fl
         g_drvCull = 2;
     }
     drvSetZWrite(!(o->draw & 1) || (o->draw & 0x40));
-    nrMotionObject(o, o->world);
     nrWorld(o->world);
     s_worldIdent = 0;
     if (g_drvZBias != 0) {
@@ -2168,7 +2164,6 @@ int drvObjDrawDetail(R3DOBJ *o, TEXTURE *const *tex, const float *lodBias, const
     if (!h || !h->vb)
         return 0;
     drvSetZWrite(0);
-    nrMotionObject(o, o->world);
     nrWorld(o->world);              /* (0xe2b158 set: the matrix copied and set; clear: likewise) */
     s_worldIdent = 0;
     for (i = 0; i < o->nShaders; i++) {

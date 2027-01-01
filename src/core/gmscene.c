@@ -457,7 +457,7 @@ static void drawView(R3D_CAMERA *cam, int index)
     if (nightOn())                  /* (not in the original: the night's light off for what is drawn over the view) */
         d8NightLight(NULL);
     weatherViewVeil(cam);           /* (not in the original: the rain's darker light, the storm's lightning) */
-    d8PostFx();                     /* (not in the original: motion blur, tone mapping and bloom over the finished view, before the HUD) */
+    d8PostFx();                     /* (not in the original: tone mapping and bloom over the finished view, before the HUD) */
     rhwSetOptions(0x1000000, 1);
     if (g_modern.reflections == REFL_REALTIME)
         reflViewEnd(index);

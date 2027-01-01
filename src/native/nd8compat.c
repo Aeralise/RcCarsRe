@@ -497,7 +497,7 @@ void d8PostFx(void)
 {
     natmoViewEnd();                 /* (native renderer Volumetrics: the shafts, natmo.c) */
     nrDfxViewEnd();                 /* (native renderer DepthTracks: the next view's tracks, nrdeform.h) */
-    if (g_modern.toneMap || g_modern.bloom || g_modern.motionBlur)
+    if (g_modern.toneMap || g_modern.bloom)
         nrPostFx();
 }
 

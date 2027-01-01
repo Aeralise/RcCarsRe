@@ -12,8 +12,6 @@
  *                       edges selected by UiEdgeAspect; 0 = stretch the interface to the whole picture
  *   UiEdgeAspect=auto   maximum aspect ratio used to spread edge-anchored menus, screenshot strips and race HUD: auto, 4:3, 16:9,
  *                       21:9 or 32:9 (a fixed ratio also keeps ultrawide layouts from spreading too far)
- *   MotionBlur=off      off, camera (camera motion), object (moving mesh objects), both; Native D3D11 only
- *   MotionBlurStrength=1 length multiplier (0 .. 3); MotionBlurSamples=8 motion-blur taps (4 .. 16)
  *   TexQual=0           the texture folders' quality in place of the game's Video/VIDEO_TexQual (0 high:
  *                       Textures.1 first, 1 medium, 2 low: Textures.3 first); -1 = the game's setting
  *   ShowFps=1           the frame rate and frame time at the top right (0 = off, the original)
@@ -730,21 +728,6 @@ void modernLoad(void)
            g_modern.toneMap == 1 ? "aces" : g_modern.toneMap == 2 ? "filmic" : g_modern.toneMap == 3 ? "reinhard" : "off",
            (double)g_modern.exposure, (double)g_modern.saturation, (double)g_modern.contrast, g_modern.bloom,
            (double)g_modern.bloomStrength, (double)g_modern.bloomThreshold);
-    modernIniGet("MotionBlur", "off", scale, sizeof(scale), path);
-    g_modern.motionBlur = !_stricmp(scale, "camera") ? 1 : !_stricmp(scale, "object") ? 2 :
-                          !_stricmp(scale, "both") ? 3 : 0;
-    modernIniGet("MotionBlurStrength", "1", scale, sizeof(scale), path);
-    g_modern.motionBlurStrength = (float)atof(scale);
-    if (!(g_modern.motionBlurStrength >= 0.0f && g_modern.motionBlurStrength <= 3.0f))
-        g_modern.motionBlurStrength = 1.0f;
-    modernIniGet("MotionBlurSamples", "8", scale, sizeof(scale), path);
-    g_modern.motionBlurSamples = atoi(scale);
-    if (g_modern.motionBlurSamples < 4 || g_modern.motionBlurSamples > 16)
-        g_modern.motionBlurSamples = 8;
-    logMsg("Modern settings: MotionBlur=%s Strength=%g Samples=%i",
-           g_modern.motionBlur == 1 ? "camera" : g_modern.motionBlur == 2 ? "object" :
-           g_modern.motionBlur == 3 ? "both" : "off",
-           (double)g_modern.motionBlurStrength, g_modern.motionBlurSamples);
     GetPrivateProfileStringA("Modern", "Reflections", "", scale, sizeof(scale), path);
     if (!scale[0]) {                /* added 2026-11-14; the default is the original since 2026-11-16 (the user) */
         lstrcpyA(scale, "original");

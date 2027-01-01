@@ -290,13 +290,11 @@ static void btnPodl(GMRBUTTON *b, const float *r, float dx)
     float rect[4], mid = (r[3] + r[1]) * 0.5f - 0.029166667f;
     {
         float edge = r2dUiEdgeFractionX(), sx = r2dUiScaleX();
-        if (b->slot == 8) {
-            rect[0] = s_podlRect[0] + dx + edge;
-            rect[2] = s_podlRect[2] + dx + edge;
-        } else {
-            rect[0] = s_podlRect[0] * sx + dx - edge;
-            rect[2] = s_podlRect[2] * sx + dx - edge;
-        }
+        /* The Quit/Back button (slot 8) uses the same stretched right-edge pedestal as the red
+         * menu buttons. Its face keeps its own width; only the grey backing extends left to the
+         * virtual edge selected by UiEdgeAspect. */
+        rect[0] = s_podlRect[0] * sx + dx - edge;
+        rect[2] = s_podlRect[2] * sx + dx - edge;
         rect[1] = s_podlRect[1] + mid;
         rect[3] = s_podlRect[3] + mid;
     }

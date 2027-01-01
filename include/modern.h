@@ -82,9 +82,6 @@ typedef struct MODERN {
     float exposure, saturation, contrast;
     int bloom;              /* 1: bright parts glow */
     float bloomStrength, bloomThreshold;
-    int motionBlur;          /* 0 off | 1 camera | 2 object | 3 both */
-    float motionBlurStrength;/* motion-vector length multiplier, 0 .. 3 */
-    int motionBlurSamples;   /* temporal taps, 4 .. 16 */
     int shadowCascades;     /* 1 .. SHADOW_CASCADES_MAX maps, finer near the camera; 1: the single map */
     float shadowSplit;      /* the cascades' split: the logarithmic split's weight against the even one, 0 .. 1 */
     float hudScale;     /* the race HUD's elements scaled about their screen anchors; 1 = the original size */
