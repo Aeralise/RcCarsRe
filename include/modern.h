@@ -24,7 +24,8 @@ typedef struct MODERN {
     int mute;           /* command line -mute: no sound at all (effects, music, the intro videos' sound) */
     int fpsLimit;       /* FPS_ORIGINAL: the original timer (about 64 fps); FPS_NOLIMIT; else frames per second */
     int vsync;          /* -1 the game's VIDEO_VSync, 0 off, 1 on */
-    char hdFont[64];    /* the TrueType family of the menus' HD letters; "" the original pages */
+    char hdFont[64];    /* the regular TrueType family for Smash20; "" = the original pages */
+    char hdFontBold[64];/* the bold TrueType family for Smash26; empty inherits HdFont; "off" = original pages */
     int horPlus;        /* the race views keep the 4:3 picture's vertical field of view and widen with the view */
     int hideConstr;     /* an untextured level mesh named CONSTR* without the CONSTR flag is hidden (beach_1) */
     int ghostFix;       /* the ghost race: the Usual ghost starts empty (not with the start profile) and the
@@ -81,6 +82,9 @@ typedef struct MODERN {
     float exposure, saturation, contrast;
     int bloom;              /* 1: bright parts glow */
     float bloomStrength, bloomThreshold;
+    int motionBlur;          /* 0 off | 1 camera | 2 object | 3 both */
+    float motionBlurStrength;/* motion-vector length multiplier, 0 .. 3 */
+    int motionBlurSamples;   /* temporal taps, 4 .. 16 */
     int shadowCascades;     /* 1 .. SHADOW_CASCADES_MAX maps, finer near the camera; 1: the single map */
     float shadowSplit;      /* the cascades' split: the logarithmic split's weight against the even one, 0 .. 1 */
     float hudScale;     /* the race HUD's elements scaled about their screen anchors; 1 = the original size */

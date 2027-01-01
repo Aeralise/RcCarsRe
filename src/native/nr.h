@@ -87,6 +87,8 @@ void nrClearRect(int target, int zbuffer, unsigned color, float z, int x0, int y
 void nrViewport(int x, int y, int w, int h);
 /* the camera: row-vector view and projection (D3DTS_VIEW / D3DTS_PROJECTION) */
 void nrCamera(const float *view, const float *proj);
+void nrMotionCamera(const void *cameraKey, const float *view, const float *proj); /* main-view history, keyed by R3D_CAMERA */
+void nrMotionObject(const void *key, const float *world); /* previous world matrix for temporal object blur */
 void nrWorld(const float *m);       /* D3DTS_WORLD of the following 3D draws */
 void nrTexMatrix(int stage, const float *m);    /* D3DTS_TEXTURE0 + stage */
 void nrGetTexMatrix(int stage, float *m);
