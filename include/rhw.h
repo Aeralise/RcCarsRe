@@ -127,7 +127,8 @@ void r2dUiPhysicalSize(int *w, int *h);
 int r2dUiActive(void);
 int r2dUiOffsetX(void);
 int r2dUiOffsetY(void);
-/* Horizontal pillarbox inset as a fraction of the fitted UI canvas; available outside the render scope too. */
+/* Horizontal virtual edge inset as a fraction of the fitted UI canvas, limited by Display/UiEdgeAspect; also used
+ * to anchor race HUD widgets. */
 float r2dUiEdgeFractionX(void);
 float r2dUiScaleX(void);
 int r2dUiMapPoint(int x, int y, float *out);

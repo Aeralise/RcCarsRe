@@ -625,26 +625,54 @@ int r2dUiOffsetY(void)
     return s_uiActive ? s_uiTop : 0;
 }
 
-/* The menu's edge-anchored pieces are laid out while the UI render scope is not active (during GMP_INIT_DIALOG).
- * Return the current pillarbox inset in logical-canvas units so those rectangles and their hit boxes can be adjusted
- * once at creation time. A non-wide or disabled UiAspectFix display returns zero. */
-float r2dUiEdgeFractionX(void)
+/* Edge-anchored menu pieces, screenshot strips and race HUD widgets use a virtual display wider than the
+ * fitted 4:3 canvas. UiEdgeAspect=auto uses the whole physical target; a fixed ratio caps that width (for example
+ * 16:9 on a 32:9 monitor). Coordinates remain in logical-canvas units and are also used by hit tests. */
+static void r2dUiEdgeMetrics(float *edge, float *scale)
 {
     int w = s_physicalW > 0 ? s_physicalW : g_screenW;
     int h = s_physicalH > 0 ? s_physicalH : g_screenH;
-    int cw, ch, left;
-    r2dUiCanvas(w, h, &cw, &ch, &left, NULL);
-    return cw > 0 ? (float)left / (float)cw : 0.0f;
+    int cw, ch;
+    float physicalAspect, targetAspect, targetW, sx = 1.0f, ex = 0.0f;
+    r2dUiCanvas(w, h, &cw, &ch, NULL, NULL);
+    if (w <= 0 || h <= 0 || cw <= 0 || ch <= 0 || cw >= w)
+        goto done;
+    physicalAspect = (float)w / (float)h;
+    if (physicalAspect <= 4.0f / 3.0f)
+        goto done;
+    targetAspect = g_modern.uiEdgeAspect > 0.0f ? g_modern.uiEdgeAspect : physicalAspect;
+    if (targetAspect < 4.0f / 3.0f)
+        targetAspect = 4.0f / 3.0f;
+    if (targetAspect > physicalAspect)
+        targetAspect = physicalAspect;
+    targetW = (float)ch * targetAspect;
+    if (targetW > (float)w)
+        targetW = (float)w;
+    if (targetW < (float)cw)
+        targetW = (float)cw;
+    sx = targetW / (float)cw;
+    ex = (sx - 1.0f) * 0.5f;
+done:
+    if (edge)
+        *edge = ex;
+    if (scale)
+        *scale = sx;
 }
 
-/* Horizontal scale from a full-screen normalized layout into the fitted 4:3 canvas. */
+/* Horizontal inset in logical-canvas units, limited by Display/UiEdgeAspect. */
+float r2dUiEdgeFractionX(void)
+{
+    float edge;
+    r2dUiEdgeMetrics(&edge, NULL);
+    return edge;
+}
+
+/* Horizontal scale from a full-screen normalized layout into the capped virtual display. */
 float r2dUiScaleX(void)
 {
-    int w = s_physicalW > 0 ? s_physicalW : g_screenW;
-    int h = s_physicalH > 0 ? s_physicalH : g_screenH;
-    int cw;
-    r2dUiCanvas(w, h, &cw, NULL, NULL, NULL);
-    return cw > 0 ? (float)w / (float)cw : 1.0f;
+    float scale;
+    r2dUiEdgeMetrics(NULL, &scale);
+    return scale;
 }
 
 /* The HUD may extend beyond the fitted 4:3 canvas (for example, edge-anchored race widgets). Its clipping

@@ -243,6 +243,7 @@ typedef struct MODERN {
                              * logical processor) the mods' textures decoded on that many threads at a map's load;
                              * 1 = the original serial loading; 2 .. 65 a fixed count */
     int uiAspectFix;        /* 1: centred 4:3 UI canvas, 0: stretch UI over the full render area */
+    float uiEdgeAspect;     /* 0: auto (physical aspect); otherwise cap edge-anchored menus, shot strips and race HUD */
 } MODERN;
 
 enum { VKPRESENT_AUTO, VKPRESENT_FIFO, VKPRESENT_MAILBOX, VKPRESENT_IMMEDIATE };

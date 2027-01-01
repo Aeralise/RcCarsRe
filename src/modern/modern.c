@@ -8,8 +8,10 @@
  *                       (the message box, panels, marks, the HUD's pixel parts before HudScale) this many times
  *                       larger; a number 0.5 .. 8 is a fixed factor (1 = the original sizes); auto (the default
  *                       since 2026-11-15) = min(width / 1280, height / 720) of the logical UI canvas
- *   UiAspectFix=1       keep menus and UI in a centred 4:3 canvas; edge-anchored race HUD parts move to the physical
- *                       screen edges; 0 = stretch the interface to the whole picture
+ *   UiAspectFix=1       keep menus and UI in a centred 4:3 canvas; edge-anchored race HUD parts move to the virtual
+ *                       edges selected by UiEdgeAspect; 0 = stretch the interface to the whole picture
+ *   UiEdgeAspect=auto   maximum aspect ratio used to spread edge-anchored menus, screenshot strips and race HUD: auto, 4:3, 16:9,
+ *                       21:9 or 32:9 (a fixed ratio also keeps ultrawide layouts from spreading too far)
  *   TexQual=0           the texture folders' quality in place of the game's Video/VIDEO_TexQual (0 high:
  *                       Textures.1 first, 1 medium, 2 low: Textures.3 first); -1 = the game's setting
  *   ShowFps=1           the frame rate and frame time at the top right (0 = off, the original)
@@ -362,6 +364,26 @@ static int iniMissing(const char *path)
     return f == NULL;
 }
 
+/* UiEdgeAspect: auto follows the physical display; a fixed ratio caps how far menu pieces, screenshot strips and
+ * edge-anchored race HUD parts spread beyond the fitted 4:3 canvas. Values below 4:3 are treated as 4:3; numeric
+ * ratios are also accepted. */
+static float uiEdgeAspectValue(const char *value)
+{
+    float aspect;
+    if (!value || !value[0] || !_stricmp(value, "auto"))
+        return 0.0f;
+    if (!_stricmp(value, "4:3"))
+        return 4.0f / 3.0f;
+    if (!_stricmp(value, "16:9"))
+        return 16.0f / 9.0f;
+    if (!_stricmp(value, "21:9"))
+        return 21.0f / 9.0f;
+    if (!_stricmp(value, "32:9"))
+        return 32.0f / 9.0f;
+    aspect = (float)atof(value);
+    return aspect >= 1.0f && aspect <= 4.0f ? aspect : 0.0f;
+}
+
 void modernLoad(void)
 {
     char path[MAX_PATH], mode[32], scale[32], *slash;
@@ -391,6 +413,8 @@ void modernLoad(void)
     }
     GetPrivateProfileStringA("Modern", "UiAspectFix", "1", scale, sizeof(scale), path);
     g_modern.uiAspectFix = atoi(scale) != 0;
+    GetPrivateProfileStringA("Modern", "UiEdgeAspect", "auto", scale, sizeof(scale), path);
+    g_modern.uiEdgeAspect = uiEdgeAspectValue(scale);
     GetPrivateProfileStringA("Modern", "TexQual", "", scale, sizeof(scale), path);
     if (!scale[0]) {                /* added 2026-11-11: the best textures (asked for: the car looked blurry) */
         lstrcpyA(scale, "0");
@@ -1476,15 +1500,18 @@ int modernSaveMods(int mods, const char *order, const char *disabled)
  * (rend.c rendHudScale); nothing with the scale 1 */
 void hudScaleBegin(float anchorX, float anchorY)
 {
-    /* The HUD keeps the fitted canvas' 4:3 geometry, but edge-anchored parts follow the physical screen edges.
-     * A centred item (anchorX=0.5) does not move; left / right anchors shift out by the pillarbox width. */
+    /* The HUD keeps the fitted canvas' 4:3 geometry. Edge-anchored parts follow the virtual edge selected by
+     * UiEdgeAspect, not necessarily the physical edge: on a 32:9 display capped at 16:9 they stop at the same
+     * positions as on a 16:9 display. r2dUiEdgeFractionX is relative to the logical canvas, so convert it to
+     * pixels here; rend.c adds the physical 4:3 viewport offset afterwards. A centred item does not move. */
     {
         float edgeY = anchorY;
+        float edgeOffsetX = r2dUiEdgeFractionX() * (float)g_screenW;
         if (edgeY < 0.0f)
             edgeY = 0.0f;
         else if (edgeY > 1.0f)
             edgeY = 1.0f;
-        rendHudAnchorOffset((anchorX * 2.0f - 1.0f) * (float)r2dUiOffsetX(),
+        rendHudAnchorOffset((anchorX * 2.0f - 1.0f) * edgeOffsetX,
                            (edgeY * 2.0f - 1.0f) * (float)r2dUiOffsetY());
     }
     if (g_modern.hudScale != 1.0f && g_modern.hudScale > 0.0f)
