@@ -242,6 +242,7 @@ typedef struct MODERN {
     int texThreads;         /* [Graphics] TexThreads (added 2026-12-03, src\modern\texpar.c): 0 = auto (default, every
                              * logical processor) the mods' textures decoded on that many threads at a map's load;
                              * 1 = the original serial loading; 2 .. 65 a fixed count */
+    int uiAspectFix;        /* 1: centred 4:3 UI canvas, 0: stretch UI over the full render area */
 } MODERN;
 
 enum { VKPRESENT_AUTO, VKPRESENT_FIFO, VKPRESENT_MAILBOX, VKPRESENT_IMMEDIATE };
@@ -276,7 +277,7 @@ int modernScale(HWND hwnd, int pixels);
 int modernBorderless(void);
 void modernMonitorRect(RECT *r);
 void modernFitAspect(const RECT *area, int w, int h, RECT *out);
-/* UiScale=auto: g_modern.uiScale from the 2D render size w x h (nothing with a fixed UiScale) */
+/* UiScale=auto: g_modern.uiScale from the logical UI canvas (nothing with a fixed UiScale) */
 void modernUiScaleUpdate(int w, int h);
 /* 1 when the menus keep the original's sizes: a fixed UiScale of 1 (auto never, even where its factor is 1) */
 int modernUiOriginal(void);

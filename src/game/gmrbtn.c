@@ -214,16 +214,17 @@ static TEXTURE *btnTexture(GMPADDR *a)
     return b->slot != 8 ? s_btnTex : s_backTex;
 }
 
-/* @ 0x4ac3e0  a button shorter than the screen edge: its last texel column stretched to the edge */
+/* @ 0x4ac3e0  a button shorter than the physical screen edge: its last texel column is stretched to it.
+ * On a fitted 4:3 canvas the physical right edge is at x = 1 + the pillarbox inset, not x = 1. */
 static void btnTail(GMPADDR *a, const float *r)
 {
     GMRBUTTON *b = button(a);
-    float rect[4], uv[4];
+    float rect[4], uv[4], edge = 1.0f + r2dUiEdgeFractionX();
     const float *src;
-    if (!b || !r || !(r[2] < 1.0f))
+    if (!b || !r || !(r[2] < edge - 1e-6f))
         return;
     rect[0] = r[2];
-    rect[2] = 1.0f;
+    rect[2] = edge;
     if (b->slot == 8) {
         rect[1] = r[1] + 0.008333334f;
         rect[3] = r[3] - 0.005f;
@@ -260,7 +261,20 @@ static void btnText(GMPADDR *a, const float *r)
         fontDrawTextF(b->font, b->text, px, FONT_PROP | FONT_HCENTER | FONT_VCENTER, 0xffffffffu);
         return;
     }
-    rect[2] = 0.995f;
+    /* All right-rail labels, including the RadioButtonsTextures tabs used by Options,
+     * Garage and multiplayer pages, share Quit's physical right edge. Do not retain the
+     * original 4:3 text coordinate for radio tabs: that places their labels inside the
+     * pillarbox region on wide screens. Preserve a button's own horizontal slide while
+     * it enters or leaves the screen. */
+    if (b->slot >= 0 && b->slot < 8) {
+        float base[4], edge = 1.0f + r2dUiEdgeFractionX();
+        gmpGetRect(a, base);
+        rect[2] = edge - 0.005f * r2dUiScaleX() + (r[2] - base[2]);
+    } else if (b->slot == 8) {
+        rect[2] = r[2] - 0.005f * r2dUiScaleX();
+    } else {
+        rect[2] = 0.995f;
+    }
     r2dToScreen(rect, px);
     if (b->slot == 8)
         px[1] += 1.0f;
@@ -271,10 +285,18 @@ static void btnText(GMPADDR *a, const float *r)
 static void btnPodl(GMRBUTTON *b, const float *r, float dx)
 {
     float rect[4], mid = (r[3] + r[1]) * 0.5f - 0.029166667f;
-    rect[0] = s_podlRect[0] + dx;
-    rect[1] = s_podlRect[1] + mid;
-    rect[2] = s_podlRect[2] + dx;
-    rect[3] = s_podlRect[3] + mid;
+    {
+        float edge = r2dUiEdgeFractionX(), sx = r2dUiScaleX();
+        if (b->slot == 8) {
+            rect[0] = s_podlRect[0] + dx + edge;
+            rect[2] = s_podlRect[2] + dx + edge;
+        } else {
+            rect[0] = s_podlRect[0] * sx + dx - edge;
+            rect[2] = s_podlRect[2] * sx + dx - edge;
+        }
+        rect[1] = s_podlRect[1] + mid;
+        rect[3] = s_podlRect[3] + mid;
+    }
     r2dSprite(rect, s_podl[b->slot >= 0 && b->slot < 9 ? b->slot : 0], 0xffffffffu, 4, s_podlUV);
 }
 
@@ -814,7 +836,7 @@ int gmrHeaderProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self
         r2dSprite(a, s_headerTex, 0xffffffffu, 4, s_hdrUV[2]);
         bk[0] = r[0] - plate, bk[1] = r[1], bk[2] = r[2] - plate, bk[3] = r[3];
         r2dSprite(bk, s_headerTex, 0xffffffffu, 4, fabsf(plate) >= 1e-06f ? s_hdrUV[0] : s_hdrUV[1]);
-        bk[2] -= 0.06875f;
+        bk[2] -= 0.06875f * r2dUiScaleX();
         r2dToScreen(bk, px);
         fontDrawTextF(g_fontSmash26, h->text, px, FONT_PROP | FONT_RIGHT | FONT_VCENTER, 0xffffffffu);
         return 1;

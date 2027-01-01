@@ -55,6 +55,7 @@ static const INIROW s_row[] = {
 #endif
     {"Display", "DpiScale", "1", "0 = original window size, 1 = follows the monitor's scaling"},
     {"Display", "UiScale", "auto", "size of the menus: auto, or 0.5 to 8 (1 = original)"},
+    {"Display", "UiAspectFix", "1", "1 = preserve menu proportions (race HUD parts stay anchored to the physical screen edges), 0 = stretch UI"},
     {"Display", "HudScale", "0.8", "size of the race display: 0.25 to 2 (1 = original)"},
     {"Display", "HdFont", "Impact", "an installed font for sharp letters, off = the original pixel font"},
 

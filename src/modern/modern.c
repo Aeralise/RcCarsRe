@@ -7,8 +7,9 @@
  *   UiScale=auto        text (the fonts' scale factor, 1.0 in the original) and the menus' pixel-sized parts
  *                       (the message box, panels, marks, the HUD's pixel parts before HudScale) this many times
  *                       larger; a number 0.5 .. 8 is a fixed factor (1 = the original sizes); auto (the default
- *                       since 2026-11-15; before: 2) = min(width / 1280, height / 720) of the 2D render size,
- *                       recomputed whenever it changes (modernUiScaleUpdate from rhw.c r2dInit, gmrender.c)
+ *                       since 2026-11-15) = min(width / 1280, height / 720) of the logical UI canvas
+ *   UiAspectFix=1       keep menus and UI in a centred 4:3 canvas; edge-anchored race HUD parts move to the physical
+ *                       screen edges; 0 = stretch the interface to the whole picture
  *   TexQual=0           the texture folders' quality in place of the game's Video/VIDEO_TexQual (0 high:
  *                       Textures.1 first, 1 medium, 2 low: Textures.3 first); -1 = the game's setting
  *   ShowFps=1           the frame rate and frame time at the top right (0 = off, the original)
@@ -388,6 +389,8 @@ void modernLoad(void)
         if (!(g_modern.uiScale >= 0.5f && g_modern.uiScale <= 8.0f))
             g_modern.uiScale = 1.0f;
     }
+    GetPrivateProfileStringA("Modern", "UiAspectFix", "1", scale, sizeof(scale), path);
+    g_modern.uiAspectFix = atoi(scale) != 0;
     GetPrivateProfileStringA("Modern", "TexQual", "", scale, sizeof(scale), path);
     if (!scale[0]) {                /* added 2026-11-11: the best textures (asked for: the car looked blurry) */
         lstrcpyA(scale, "0");
@@ -1473,12 +1476,24 @@ int modernSaveMods(int mods, const char *order, const char *disabled)
  * (rend.c rendHudScale); nothing with the scale 1 */
 void hudScaleBegin(float anchorX, float anchorY)
 {
+    /* The HUD keeps the fitted canvas' 4:3 geometry, but edge-anchored parts follow the physical screen edges.
+     * A centred item (anchorX=0.5) does not move; left / right anchors shift out by the pillarbox width. */
+    {
+        float edgeY = anchorY;
+        if (edgeY < 0.0f)
+            edgeY = 0.0f;
+        else if (edgeY > 1.0f)
+            edgeY = 1.0f;
+        rendHudAnchorOffset((anchorX * 2.0f - 1.0f) * (float)r2dUiOffsetX(),
+                           (edgeY * 2.0f - 1.0f) * (float)r2dUiOffsetY());
+    }
     if (g_modern.hudScale != 1.0f && g_modern.hudScale > 0.0f)
         rendHudScale(anchorX * (float)g_screenW, anchorY * (float)g_screenH, g_modern.hudScale);
 }
 
 void hudScaleEnd(void)
 {
+    rendHudAnchorOffset(0.0f, 0.0f);
     rendHudScale(0.0f, 0.0f, 1.0f);
 }
 
@@ -1498,15 +1513,16 @@ void hudScaleRect(float anchorX, float anchorY, float *x, float *y, float *w, fl
  * mode's start) and gmrender.c loadStep state 5 (the hardware's start / reset after a mode change, before message
  * 0x84 tells the screens the new size). Not from the VR eyes' temporary r2dSetScreen (gmscene.c drawViewVr): the
  * menus and the HUD are drawn at the desktop's size in VR too (its virtual screen / HUD quad show that picture), so
- * the desktop's factor stays (and the log is not flooded twice an eye). min(w / 1280, h / 720): 1 at
- * 1280 x 720, 1.5 at 1920 x 1080, 2 at 2560 x 1440 (the factor the menus were tuned at); the smaller of the two so a
- * narrow picture (4:3, 5:4) gets the width's factor - the menus' widgets are fractions of the screen's width, the
- * texts in them pixels - and a very wide one the height's. A fixed UiScale is left alone. */
+ * the desktop's factor stays (and the log is not flooded twice an eye). With UiAspectFix, use the fitted 4:3
+ * canvas dimensions, not the physical widescreen backbuffer; this keeps pixel-sized text in the same proportion as
+ * the menu geometry. A fixed UiScale is left alone. */
 void modernUiScaleUpdate(int w, int h)
 {
     float s, sh;
     if (!g_modern.uiScaleAuto || w <= 0 || h <= 0)
         return;
+    if (g_modern.uiAspectFix && !g_modern.vr)
+        r2dUiCanvas(w, h, &w, &h, NULL, NULL);
     s = (float)w / 1280.0f;
     sh = (float)h / 720.0f;
     if (sh < s)
