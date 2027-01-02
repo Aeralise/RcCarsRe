@@ -89,8 +89,9 @@
 #define LUA_MAX_ERRORS 5            /* errors before a mod's scripts are switched off */
 #define LUA_HOOK_STEP 1000          /* the count hook's step in instructions */
 #ifdef RC_NATIVE_RENDER             /* (native renderer preview of 1.26: rc.addLight, rc.objectPose, and 1.27: rc.menu3d*,
-                                     * onMenu3dFrame, onReload, HotReload; the Vulkan build stays 1.25) */
-#define LUA_API_VERSION "1.28"
+                                     * onMenu3dFrame, onReload, HotReload; the other builds stay 1.25, and rc.events
+                                     * tells which later events they have) */
+#define LUA_API_VERSION "1.29"
 #else
 #define LUA_API_VERSION "1.25"
 #endif
@@ -104,7 +105,8 @@
                                  * 1.27, 2026-12-13, native renderer only: rc.menu3d, rc.menu3dCamera / Model / Light / Info,
                                  * onMenu3dFrame, onReload and the hot reload;
                                  * 1.28, 2026-12-29, native renderer only: registerWeather's rain.sizeMin / sizeMean / sizeMax /
-                                 * wind / drips / dust, snow.carFill / trackFill) */
+                                 * wind / drips / dust, snow.carFill / trackFill;
+                                 * 1.29, 2026-12-30, every build: onProfile, rc.events) */
 #define STATS_MAX 1000              /* rc.stats keys per mod */
 #define CARS_MAX 64                 /* the racers the per-car event state follows */
 #define JUMP_MIN 0.25f              /* seconds in the air before onJump (bumps do not count) */
@@ -4753,6 +4755,27 @@ static void setFuncs(lua_State *L, const luaL_Reg *r)
     luaL_setfuncs(L, r, 0);
 }
 
+/* rc.events: the set of the events this build calls, {onLoad = true, ...}; an event missing here looks unsupported to
+ * the scripts */
+static void pushSupportedEvents(lua_State *L)
+{
+    static const char *const events[] = {
+        "onLoad", "onMenu", "onRaceStart", "onFrame", "onLap", "onCheckpoint", "onHit", "onWater", "onRespawn",
+        "onObjectHit", "onRaceEnd", "onOptionChanged", "onBoost", "onJump", "onLand", "onLanding", "onOvertake",
+        "onCollision", "onDogAttack", "onPause", "onResume", "onChat", "onCountdown", "onProfile",
+        "onModeLoad", "onModeStart", "onModeFrame", "onModeTimer", "onModeEnd", "onModeEvent", "onRespawnBlocked",
+#ifdef RC_NATIVE_RENDER
+        "onMenu3dFrame", "onReload",
+#endif
+        NULL};
+    int i;
+    lua_newtable(L);
+    for (i = 0; events[i]; i++) {
+        lua_pushboolean(L, 1);
+        lua_setfield(L, -2, events[i]);
+    }
+}
+
 static void openSandbox(LUAMOD *m)
 {
     static const luaL_Reg rcFuncs[] = {
@@ -4827,6 +4850,8 @@ static void openSandbox(LUAMOD *m)
     lua_setfield(L, -2, "version");
     lua_pushstring(L, m->name);
     lua_setfield(L, -2, "modName");
+    pushSupportedEvents(L);
+    lua_setfield(L, -2, "events");
     lua_newtable(L);
     setFuncs(L, statsFuncs);
     lua_setfield(L, -2, "stats");
@@ -5394,6 +5419,24 @@ void luaEvChat(const char *text, int split)
         lua_pushstring(m->L, u8name);
         lua_pushstring(m->L, u8line);
         pcallBudget(m, 2, 0, "onChat");
+    }
+}
+
+/* onProfile(event, name): "created" (menuplayer.c, the player screen made a profile) or "newchampionship"
+ * (menuchamp.c, the profile started again); after the change, not when the player cancels or declines */
+void luaEvProfile(const char *event, const char *name)
+{
+    LUAMOD *m;
+    char u8name[0x100];
+    if (!s_n)
+        return;
+    fromGame(name, u8name, sizeof(u8name));
+    EACH_MOD(m) {
+        if (!getEvent(m, "onProfile"))
+            continue;
+        lua_pushstring(m->L, event);
+        lua_pushstring(m->L, u8name);
+        pcallBudget(m, 2, 0, "onProfile");
     }
 }
 
