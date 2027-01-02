@@ -10,6 +10,7 @@
  *            type 1 = dword, 2 = string, 3 = binary
  */
 #include <ctype.h>
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -70,9 +71,8 @@ static CFGVAR *add(const char *section, const char *name)
     return v;
 }
 
-/* RCCars.crs's variables live in their own document (src\core\crsfile.c: the file's order, written back at the exit
- * by the port of 0x403f40); the flat table above holds the rest (config.gm). A section that RCCars.crs has belongs
- * to it: its new variables are added to the document (interim for the original's registered variables). */
+/* RCCars.crs's variables live in their own document (src\core\crsfile.c). The flat table above holds the rest
+ * (config.gm). The pause menu's sections belong to the document even if the original file omitted them. */
 static CRSDOC *s_crs;               /* the configuration table 0x584e50 */
 static char s_crsPath[MAX_PATH];    /* 0x148f710: where it is written (rebuild: <exe dir>\Saves\RCCars.crs) */
 
@@ -80,7 +80,8 @@ static CRSVAR *crsFind(const char *section, const char *name, int create)
 {
     if (!s_crs || !section)
         return NULL;
-    if (create && !crsSection(s_crs, section, 0))
+    if (create && !crsSection(s_crs, section, 0) && _stricmp(section, "Input") && _stricmp(section, "Video") &&
+        _stricmp(section, "Cockpit") && _stricmp(section, "Sound"))
         return NULL;
     return crsVar(s_crs, section, name, create);
 }
@@ -196,34 +197,43 @@ int cfgGetBin(const char *section, const char *name, void *out, int *size)
     return 1;
 }
 
-/* @ 0x488d60 -> 0x403f40  gmcWriteConfigCRS at the exit: the configuration written in the original's format, the
+/* @ 0x488d60 -> 0x403f40  gmcWriteConfigCRS: the configuration written in the original's format, the
  * file before it kept as .bak. Rebuild: always into the Saves folder (never the game's RCCars.crs). */
 int cfgSaveCrs(void)
 {
-    char bak[MAX_PATH];
+    char bak[MAX_PATH], tmp[MAX_PATH];
     unsigned char *d;
     unsigned n = 0;
+    int ok;
     FILE *f;
-    if (!s_crs || !s_crsPath[0] || !savesMayWrite(s_crsPath))
+    if (!s_crs || !s_crsPath[0] || !savesMayWrite(s_crsPath) || strlen(s_crsPath) + 4 >= MAX_PATH)
         return 0;
     if (!(d = crsWrite(s_crs, &n)))
         return 0;
-    _snprintf(bak, sizeof(bak) - 1, "%s.bak", s_crsPath);
-    bak[sizeof(bak) - 1] = 0;
-    platCopyFile(s_crsPath, bak, 0);
-    if (!(f = fopen(s_crsPath, "wb"))) {
+    /* Finish the new file before replacing the settings the next launch will read. */
+    _snprintf(tmp, sizeof(tmp), "%s.tmp", s_crsPath);
+    if (!(f = fopen(tmp, "wb"))) {
         free(d);
         return 0;
     }
-    fwrite(d, 1, n, f);
-    fclose(f);
+    ok = fwrite(d, 1, n, f) == n;
+    if (fclose(f))
+        ok = 0;
     free(d);
+    if (ok) {
+        _snprintf(bak, sizeof(bak), "%s.bak", s_crsPath);
+        platCopyFile(s_crsPath, bak, 0);
+    }
+    if (!ok || !platMoveReplace(tmp, s_crsPath)) {
+        platDeleteFile(tmp);
+        return 0;
+    }
     logLevel(2, "cfg: %s written (%u bytes)\n", s_crsPath, n);
     return 1;
 }
 
 /* @ 0x488b80  RCCars.crs. Rebuild (saves.c): <exe dir>\Saves\RCCars.crs when it is there, else the game's file
- * (only read); written at the exit into Saves (cfgSaveCrs) */
+ * (only read); written into Saves on pause-menu changes and at exit (cfgSaveCrs) */
 int cfgLoadCrs(const char *path)
 {
     char saved[MAX_PATH];
@@ -236,8 +246,14 @@ int cfgLoadCrs(const char *path)
     lstrcpynA(s_crsPath, saved, sizeof(s_crsPath));
     if (platFileAttr(saved) != PLAT_ATTR_NONE)
         from = saved;
-    if (!(f = fopen(from, "rb")))
-        return 0;
+    if (!(f = fopen(from, "rb"))) {
+        /* A fresh install can start without either file. Never replace an unreadable or corrupt save. */
+        if (from == saved || errno != ENOENT)
+            return 0;
+        crsFree(s_crs);
+        s_crs = (CRSDOC *)calloc(1, sizeof(CRSDOC));
+        return s_crs != NULL;
+    }
     fseek(f, 0, SEEK_END);
     size = ftell(f);
     fseek(f, 0, SEEK_SET);
