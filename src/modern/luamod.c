@@ -16,8 +16,8 @@
  * sounds, the log, its own settings file Saves\Mods\<mod>.ini next to the exe); the script of the running game mode
  * also decides about the race (needOwner, luamode.c), and every script can start, leave or pause a race, change its
  * speed and add spin to a car (rc.startRace, rc.leaveRace, rc.pause, rc.timeScale, rc.addSpin). Scripts can not write
- * files of the game, the mods or the player saves. In a network race the host's script of the mode decides, and what
- * it decides is sent to the clients (netmode.c).
+ * files of the game, the mods or the player saves, but one can disable its own mod (rc.disableSelf). In a network race
+ * the host's script of the mode decides, and what it decides is sent to the clients (netmode.c).
  *
  * Events: the script's global functions listed in pushSupportedEvents, called when they exist (their parameters are
  * in the reference). The race code calls the luaEv* hooks at the places named in luamod.h (after the original's own
@@ -47,6 +47,7 @@
 #include "mem.h"
 #include "modern.h"
 #include "modfs.h"
+#include "moddisable.h"
 #include "modconv.h"
 #include "dds.h"
 #include "csi.h"
@@ -90,7 +91,7 @@
 #define LUA_HOOK_STEP 1000          /* the count hook's step in instructions */
 #ifdef RC_NATIVE_RENDER             /* (1.26 and 1.27 need the native renderer, so the other builds stay 1.25; rc.events
                                      * tells which later events they have) */
-#define LUA_API_VERSION "1.30"
+#define LUA_API_VERSION "1.31"
 #else
 #define LUA_API_VERSION "1.25"
 #endif
@@ -108,7 +109,8 @@
                                  * (native renderer only);
                                  * 1.29, 2026-12-30, every build: onProfile, rc.events;
                                  * 1.30, 2026-12-30, every build: native menu pages, Championship entries, career snapshots
-                                 * and onCareer) */
+                                 * and onCareer;
+                                 * 1.31, 2027-01-02, every build: rc.mods, rc.disableSelf) */
 #define STATS_MAX 1000              /* rc.stats keys per mod */
 #define CARS_MAX 64                 /* the racers the per-car event state follows */
 #define JUMP_MIN 0.25f              /* seconds in the air before onJump (bumps do not count) */
@@ -411,6 +413,14 @@ static void closeState(LUAMOD *m)
     m->scripts = 0;
 }
 
+/* the mod's scripts closed until they are loaded again */
+static void switchOff(LUAMOD *m)
+{
+    m->off = 1;
+    s_nHud = 0;                             /* (this frame's items may point at its textures) */
+    closeState(m);
+}
+
 /* an error of a call: logged (red on the -dev console and overlay), counted; the mod switched off after
  * LUA_MAX_ERRORS */
 static void callError(LUAMOD *m, const char *what)
@@ -429,8 +439,7 @@ static void callError(LUAMOD *m, const char *what)
     if (++m->errors >= LUA_MAX_ERRORS) {
         logErr("Lua [%s]: mod scripts disabled after %i errors (fix them, then Apply in the Mods screen%s)",
                m->name, m->errors, g_dev ? " or save the file: hot reload" : "");
-        m->off = 1;
-        closeState(m);
+        switchOff(m);
     }
 }
 
@@ -443,7 +452,8 @@ static int msgHandler(lua_State *L)
     return 1;
 }
 
-/* the function on the top with its nargs arguments below it ... called: 1 ok (nres results left), 0 failed */
+/* the function on the top with its nargs arguments below it ... called: 1 ok (nres results left), 0 failed, or the
+ * mod disabled itself */
 static int pcallBudget(LUAMOD *m, int nargs, int nres, const char *what)
 {
     lua_State *L = m->L;
@@ -456,16 +466,18 @@ static int pcallBudget(LUAMOD *m, int nargs, int nres, const char *what)
     r = lua_pcall(L, nargs, nres, base);
     m->depth--;
     lua_remove(L, base);
-    if (r != LUA_OK) {
+    if (r != LUA_OK)
         callError(m, what);
-        return 0;
-    }
-    if (!m->warnedNear && m->used * 10 > (long long)g_modern.luaBudget * 8) {
+    else if (!m->warnedNear && m->used * 10 > (long long)g_modern.luaBudget * 8) {
         m->warnedNear = 1;
         logWarn("Lua [%s] %s: close to the instruction budget (%lld of LuaBudget=%d)", m->name, what, m->used,
                 g_modern.luaBudget);
     }
-    return 1;
+    if (m->L && !m->depth && modsDisableAsked(m->name, m->zip)) {
+        switchOff(m);
+        return 0;
+    }
+    return r == LUA_OK;
 }
 
 /* A failed onBack allows the page to close. A fifth error can destroy L inside pcallBudget. */
@@ -4894,6 +4906,64 @@ static int fnCareer(lua_State *L)
     return 1;
 }
 
+/* rc.mods() (API 1.31): every mod in the Mods screen's order, and whether files that are read only at the start differ
+ * from those the game started with */
+static int fnMods(lua_State *L)
+{
+    const LUAMOD *m = modOf(L);
+    int n = modsListCount(), i;
+    lua_createtable(L, n, 0);
+    for (i = 0; i < n; i++) {
+        MODSTAT mod;
+        char title[3 * sizeof(mod.name)], ignored[sizeof(mod.name)];
+        modsListGet(i, &mod);
+        if (mod.title[0])
+            lstrcpynA(title, mod.title, sizeof(title));
+        else if (platUtf8ToCp(1252, mod.name, ignored, sizeof(ignored)) > 0)
+            lstrcpynA(title, mod.name, sizeof(title));
+        else                                /* a file name is not always UTF-8 */
+            fromGame(mod.name, title, sizeof(title));
+        lua_createtable(L, 0, 4);
+        lua_pushstring(L, mod.name);
+        lua_setfield(L, -2, "name");
+        lua_pushstring(L, title);
+        lua_setfield(L, -2, "title");
+        lua_pushboolean(L, mod.loaded);
+        lua_setfield(L, -2, "loaded");
+        lua_pushboolean(L, mod.zip == m->zip && !_stricmp(mod.name, m->name));
+        lua_setfield(L, -2, "own");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_pushboolean(L, modsRestartNeeded() != 0);
+    return 2;
+}
+
+/* rc.disableSelf([notice]) (API 1.31): pcallBudget closes the scripts when the running call returns, moddisable.c does
+ * the rest */
+static int fnDisableSelf(lua_State *L)
+{
+    LUAMOD *m = modOf(L);
+    char *notice = modsDisableAsk(m->name, m->zip);     /* first: an error below must not leave the mod enabled */
+    char utf8[4 * MODS_NOTICE_MAX], text[sizeof(utf8)];
+    if (!notice)
+        return luaL_error(L, "rc.disableSelf: out of memory");
+    notice[0] = 0;
+    if (pickText(L, 1)) {
+        const char *s = lua_tostring(L, -1);
+        size_t n = strlen(s);
+        if (n >= sizeof(utf8))
+            for (n = sizeof(utf8) - 1; n && ((unsigned char)s[n] & 0xc0) == 0x80; n--)
+                ;                           /* (cut between two characters, or the text is no UTF-8 any more) */
+        memcpy(utf8, s, n);
+        utf8[n] = 0;
+        toGame(utf8, text, sizeof(text));
+        lstrcpynA(notice, text, MODS_NOTICE_MAX);
+    } else if (!lua_isnoneornil(L, 1))
+        logWarn("Lua [%s]: rc.disableSelf: the notice is neither a text nor a language table", m->name);
+    logMsg("Lua [%s]: rc.disableSelf: %s", m->name, notice[0] ? notice : "no notice");
+    return 0;
+}
+
 static void setFuncs(lua_State *L, const luaL_Reg *r)
 {
     luaL_setfuncs(L, r, 0);
@@ -4942,6 +5012,7 @@ static void openSandbox(LUAMOD *m)
         {"checkpoint", fnCheckpoint},
         {"career", fnCareer}, {"registerPage", luaRegisterPage}, {"updatePage", luaUpdatePage},
         {"openPage", luaOpenPage}, {"closePage", luaClosePage}, {"messageBox", luaMessageBox},
+        {"mods", fnMods}, {"disableSelf", fnDisableSelf},
 #ifdef RC_NATIVE_RENDER
         {"addLight", fnAddLight}, {"objectPose", fnObjectPose},
 #endif
@@ -5038,6 +5109,10 @@ static int loadMod(LUAMOD *m)
     m->errors = 0;
     m->warnedNear = 0;
     m->stamp = scriptStamp(m);
+    if (modsDisableAsked(m->name, m->zip)) {
+        m->off = 1;
+        return 0;
+    }
     n = modsOwnList(m->index, "lua", &list);
     for (i = 0; i < n; i++) {
         const char *k = list[i], *sl = strchr(k, '\\');

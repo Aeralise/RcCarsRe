@@ -1450,8 +1450,9 @@ void modernSaveMasterVolume(int v)
     platIniWrite("Modern", "MasterVolume", num, path);
 }
 
-/* the Mods screen's Apply (src\game\menumods.c): the three keys into RcCarsRe.ini next to the exe (only this file is
- * written; the keys are read at the next start, g_modern keeps this start's values) */
+/* the Mods screen's Apply (src\game\menumods.c) and a mod that disables itself (moddisable.c): the three keys into
+ * RcCarsRe.ini next to the exe (only this file is written; the keys are read at the next start, g_modern keeps this
+ * start's values) */
 int modernSaveMods(int mods, const char *order, const char *disabled)
 {
     char path[MAX_PATH], *slash;
@@ -1464,7 +1465,7 @@ int modernSaveMods(int mods, const char *order, const char *disabled)
     ok = platIniWrite("Modern", "Mods", mods ? "1" : "0", path) &&
          platIniWrite("Modern", "ModOrder", order ? order : "", path) &&
          platIniWrite("Modern", "ModsDisabled", disabled ? disabled : "", path);
-    logMsg("Mods screen: %s %s: Mods=%i ModOrder=%s ModsDisabled=%s", ok ? "written to" : "could not write", path,
+    logMsg("Mods: %s %s: Mods=%i ModOrder=%s ModsDisabled=%s", ok ? "written to" : "could not write", path,
            mods != 0, order ? order : "", disabled ? disabled : "");
     return ok;
 }

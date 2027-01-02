@@ -1674,6 +1674,16 @@ const char *modsListFolder(int place)
     return place == 0 || place == 1 ? s_dirs[place] : "";
 }
 
+void modsListToken(const MODSTAT *list, int n, int i, char *out, int size)
+{
+    int k, both = 0;
+    for (k = 0; k < n; k++)
+        if (k != i && list[k].zip != list[i].zip && !_stricmp(list[k].name, list[i].name))
+            both = 1;
+    _snprintf(out, size, "%s%s", list[i].name, list[i].zip ? ".zip" : both ? "\\" : "");
+    out[size - 1] = 0;
+}
+
 void modsTerm(void)
 {
     clearTemp(1);                   /* the temporary copies */

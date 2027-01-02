@@ -22,6 +22,7 @@
 #endif
 #include "luamod.h"
 #include "luafx.h"
+#include "moddisable.h"
 #include "gamepad.h"
 #include "plat.h"
 #include "race.h"
@@ -491,6 +492,7 @@ void gmFrameTick(void)
     hotReloadFrame();                               /* (native renderer: [Mods] HotReload, src\modern\hotreload.c) */
 #endif
     luaModsFrame(g_gmp.dt);
+    modsDisableFrame();                             /* (modern Lua) a mod that disabled itself: the reload, its notice */
 #ifdef RC_NATIVE_RENDER
     menu3dFrame(g_gmp.dt);                          /* (native renderer: a mod's 3D menu scene, src\modern\menu3d.c) */
 #endif

@@ -10,7 +10,7 @@ oraz przechowywać własne ustawienia i statystyki. Skrypty nie mogą zmieniać 
 wyjątkiem: skrypt trybu gry (rozdział 6, API 1.4) prowadzi zasady własnych wyścigów (na razie w grze jednoosobowej).
 
 Językiem jest [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, licencja MIT, zob.
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ta strona opisuje wersję API **1.30** (`RcCarsRe.exe`). Exe w wersji 0.4.0
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ta strona opisuje wersję API **1.31** (`RcCarsRe.exe`). Exe w wersji 0.4.0
 działa tylko na Direct3D 11, bez VR (OpenXR) i Vulkana: uwagi o VR poniżej dotyczą tylko kompilacji z VR.
 
 ## 1. Przegląd
@@ -97,9 +97,10 @@ Zdefiniuj je jako funkcje globalne. Wszystkie są opcjonalne.
 
 | Funkcja | Zwraca |
 |---|---|
-| `rc.version` | wersja API: `"1.30"` w `RcCarsRe.exe`, `"1.25"` w kompilacjach bez natywnego renderera Direct3D 11 (Vulkan / VR, Linux). Brakuje w nich funkcji i zdarzeń z 1.26 i 1.27, a większość pól deszczu i śniegu z 1.28 nic tam nie zmienia; to, co dodały 1.29 i 1.30, jest w każdej kompilacji |
+| `rc.version` | wersja API: `"1.31"` w `RcCarsRe.exe`, `"1.25"` w kompilacjach bez natywnego renderera Direct3D 11 (Vulkan / VR, Linux). Brakuje w nich funkcji i zdarzeń z 1.26 i 1.27, a większość pól deszczu i śniegu z 1.28 nic tam nie zmienia; to, co dodały 1.29, 1.30 i 1.31, jest w każdej kompilacji |
 | `rc.events` | (1.29) zdarzenia, które to exe wywołuje, jako zbiór: `{onLoad = true, onLap = true, ...}`, razem ze zdarzeniami trybów gry z rozdziału 6. Zdarzenie, którego nie wywołuje, to `nil`, np. `rc.events.onMenu3dFrame` bez natywnego renderera |
 | `rc.modName` | nazwa moda |
+| `rc.mods()` | (1.31) lista wszystkich modów oraz informacja, czy gra wymaga ponownego uruchomienia (rozdział 6b, „Mod, który sam się wyłącza”) |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = zegar wyścigu z HUD w sekundach (-1 przed startem). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (gracz 1 dojechał), `results` |
 | `rc.checkpoint(n)` | (1.18) punkt kontrolny `n` trasy (1 = `cp_1`, linia startu/mety; ten sam numer co `index` w `onCheckpoint`) jako `{index, name, x, y, z, distance}`: `name` = nazwa znacznika (`"cp_2"`), `x, y, z` = jego miejsce w tych samych współrzędnych świata co w `rc.car`, `distance` = metry wzdłuż trasy od `cp_1`. `nil` poza wyścigiem lub dla numeru, którego trasa nie ma; ich liczba to `rc.race().checkpoints`. Tryb gry z `checkpoints = false` też je ma, tylko ich nie używa |
 | `rc.car(i)` | `{index, x, y, z, speed, gear, lap, lapTime, bestLap, raceTime, place, isPlayer, isAi, isGhost, player, finished, name}` lub `nil`. `speed` w km/h; `player` = 1 / 2 dla samochodu gracza; `raceTime` = czas samochodu od startu (zatrzymuje się na mecie); (1.8) `airTime` = sekundy od chwili, gdy koło samochodu ostatnio dotykało ziemi (na ziemi 0), `vy` = prędkość pionowa w m/s (ujemna podczas spadania); u przeciwników oba wynoszą 0; (1.9) `dir` i `up` = osie samochodu do przodu i w górę jako `{x, y, z}`, `spin` = jego prędkość kątowa w rad/s wokół osi świata (u przeciwników 0); (1.25) `trick` = `{active, pitch, roll, yaw}` samochodu gracza na tym PC: `active` = żadne koło nie dotyka ziemi; obroty bieżącego lotu (po dotknięciu ziemi — ostatniego, do następnego oderwania) w pełnych obrotach, ze znakiem, liczone z obrotu nadwozia w jego własnym układzie od oderwania: `pitch` + = przód w dół (salto w przód), `roll` + = góra w prawo, `yaw` + = przód w prawo; zera dla pozostałych samochodów |
@@ -663,6 +664,52 @@ mysz, kółko i pad. Można rysować HUD nad stroną. Opcja `Menu3d` może pozos
   danych `onCareer()` uruchamia się raz na klatkę ze zmianami. Odczytaj wtedy nową kopię. `onProfile` osobno
   zgłasza potwierdzenie nowych mistrzostw, również przy niezmienionych danych.
 
+### Mod, który sam się wyłącza (1.31)
+
+Mod może sprawdzić pozostałe mody i sam się wyłączyć, na przykład gdy działa tylko samodzielnie:
+
+```lua
+local function reasonToStayOff()
+  local mods, needsRestart = rc.mods()
+  if needsRestart then
+    return {en = "Restart the game first.", pl = "Najpierw uruchom grę ponownie."}
+  end
+  for _, mod in ipairs(mods) do
+    if mod.loaded and not mod.own then
+      return {en = "My mod does not run together with\n" .. mod.title .. ".",
+              pl = "Mój mod nie działa razem z modem\n" .. mod.title .. "."}
+    end
+  end
+end
+
+function onLoad()
+  local reason = rc.disableSelf and reasonToStayOff()
+  if reason then
+    rc.disableSelf(reason)
+    return
+  end
+  -- tutaj zaczyna się mod
+end
+```
+
+| Funkcja | Działanie |
+|---|---|
+| `rc.mods()` | zwraca `mods, needsRestart`. `mods` = wszystkie mody w kolejności z ekranu Mody, od góry, także te bez skryptów, każdy jako `{name, title, loaded, own}`. `name` = nazwa folderu lub archiwum bez `.zip`, jak w `rc.modName`; `title` = `Name` z jego `mod.ini`, a gdy go brak, `name`; `loaded` = `false` dla wyłączonego moda; `own` = `true` dla moda, który wywołuje funkcję. `needsRestart` = `true`, gdy pliki czytane tylko przy starcie (`*.gm`, `RCCars.sb`, `Interface.sb`, `RaceTextures.sb`, `Splines\`) zmieniły się od uruchomienia gry |
+| `rc.disableSelf(notice)` | wyłącza moda, który ją wywołuje, tak jak wyłączenie i Zastosuj na ekranie Mody, a potem pokazuje `notice` (tekst lub tabelę języków) w oknie komunikatu. Bez `notice` nie ma okna |
+
+- `rc.mods()` czyta listę od nowa przy każdym wywołaniu. Używaj jej w `onLoad` i w menu, nie w każdej klatce.
+- Po `rc.disableSelf` bieżąca funkcja wykonuje się jeszcze do końca. Potem skrypty moda są zamykane: nie dostają
+  kolejnych zdarzeń i niczego nie rysują.
+- Reszta czeka na menu: mod trafia do `ModsDisabled` w `RcCarsRe.ini`, mody są ładowane ponownie i otwiera się
+  komunikat. W trakcie wyścigu i w grze sieciowej czeka to do wyjścia, a pozostałe pliki moda (obrazy, dźwięki) są do
+  tego czasu w użyciu. `ModOrder` i pozostałe mody się nie zmieniają.
+- Po Zastosuj na ekranie Mody przełącznik moda jest wyłączony, a komunikat zastępuje „Mody zastosowane”. Bez
+  komunikatu pojawia się „Mody zastosowane”.
+- Komunikat ma najwyżej 255 znaków, reszta jest obcinana. Okno nie zawija długich wierszy: dziel je przez `\n`.
+  Mieszczą się trzy wiersze.
+- Gracz może ponownie włączyć moda na ekranie Mody. Wtedy `onLoad` uruchamia się i decyduje od nowa.
+- Dwa mody, które odrzucają się nawzajem, zostają oba wyłączone, a ich komunikaty pojawiają się jeden po drugim.
+
 ### Dodane trasy (1.10)
 
 ```lua
@@ -879,7 +926,7 @@ Dodatek RcCarsRe-Blender zapisuje je sam (`scripts\track_<poziom>.lua`, `scripts
 - Czas: `LuaBudget` instrukcji Lua na wywołanie zdarzenia. Długiej pracy wewnątrz jednego wywołania biblioteki (np.
   ogromne `string.rep` albo złożony wzorzec) licznik instrukcji nie mierzy; pisz proste skrypty.
 - Skrypty nigdy nie zapisują plików gry, plików modów ani zapisów graczy; zapisywane są tylko pliki ustawień i
-  statystyk moda.
+  statystyk moda. `rc.disableSelf` dopisuje moda do `ModsDisabled` w `RcCarsRe.ini`.
 
 ## 8. Obsługa błędów
 

@@ -429,7 +429,7 @@ int luaUpdatePage(lua_State *L)
     return result(L, 1);
 }
 
-static int isMenu(GMPGROUP *g)
+int luaPageIsMenu(GMPGROUP *g)
 {
     return g && g->addr && g->addr->proc == gmrDialogProc && !gmRaceScreen() &&
            !gmpFindAddress(GMP_FOURCC('G', 'L', 'O', 'A'), 0) &&
@@ -439,7 +439,7 @@ static int isMenu(GMPGROUP *g)
 static int enqueue(lua_State *L, int action, PAGE *p)
 {
     GMPGROUP *g = gmpGetTopScreen();
-    if (request.L || !isMenu(g))
+    if (request.L || !luaPageIsMenu(g))
         return 0;
     request.L = owner(L);
     request.source = g;
@@ -473,7 +473,7 @@ int luaMessageBox(lua_State *L)
 {
     int ref = LUA_NOREF;
     luaL_checktype(L, 1, LUA_TTABLE);
-    if (box.group || request.L || !isMenu(gmpGetTopScreen()))
+    if (box.group || request.L || !luaPageIsMenu(gmpGetTopScreen()))
         return result(L, 0);
     if (!field(L, 1, "text"))
         return luaL_error(L, "messageBox requires text");
@@ -847,7 +847,7 @@ void luaPagesFrame(void)
             break;
     if (request.L) {
         g = gmpGetTopScreen();
-        if (g == request.source && isMenu(g)) {
+        if (g == request.source && luaPageIsMenu(g)) {
             if (gmrDialogHandler(g) == menuMainProc && request.action != CLOSE_PAGE)
                 gmpKillTimer(g->addr, 0x26d);   /* no idle demo while a page or question covers Main */
             if (request.action == OPEN_PAGE)
