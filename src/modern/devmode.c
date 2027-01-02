@@ -1648,7 +1648,8 @@ void devFrameBegin(void)
     last = t;
     if (!g_dev)
         return;
-    logFlush();
+    if (!(g_gameFlags & 0x20))      /* (in a race log.c's own thread writes: the disk can take its time) */
+        logFlush();
     pendingFrame(dt > 0.25f ? 0.25f : dt);
     if (devViewerActive())
         devViewerFrame(dt > 0.1f ? 0.1f : dt);

@@ -437,6 +437,12 @@ void modernLoad(void)
         g_modern.fpsLimit = FPS_NOLIMIT;
     else
         g_modern.fpsLimit = atoi(scale) < 10 ? 10 : atoi(scale) > 1000 ? 1000 : atoi(scale);
+    GetPrivateProfileStringA("Modern", "MenuFpsLimit", "", scale, sizeof(scale), path);
+    if (!scale[0]) {
+        lstrcpyA(scale, "60");
+        platIniWrite("Modern", "MenuFpsLimit", scale, path);
+    }
+    g_modern.menuFps = atoi(scale) <= 0 ? 0 : atoi(scale) < 30 ? 30 : atoi(scale) > 1000 ? 1000 : atoi(scale);
     GetPrivateProfileStringA("Modern", "VSync", "", scale, sizeof(scale), path);
     if (!scale[0]) {
         lstrcpyA(scale, "on");

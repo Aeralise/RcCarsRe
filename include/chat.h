@@ -12,7 +12,7 @@ int chatSetPrior(struct GMPADDR *a, int prior);             /* 0x4adb10 */
 struct FONT;
 int chatSetupWidget(struct GMPADDR *a, int prior, struct FONT *font, unsigned fontFlags, int messages, int lines,
                     unsigned flags, float life, int framed);    /* 0x4ad950 (a widget made by a screen) */
-void chatStoreNet(const void *data, unsigned size);         /* G_IF 0x3ef (0x4dd530 -> 0x4adcf0) */
+void chatStoreNet(const void *data, unsigned size, const void *sender);         /* G_IF 0x3ef (0x4dd530 -> 0x4adcf0) */
 void chatClearStore(void);
 void chatLocal(const char *text, unsigned colour);          /* modern: a line on this machine only */
 void chatShowHistory(void);                                 /* modern: the last lines again (race chat) */                                  /* 0x4addf0 */

@@ -41,6 +41,7 @@
 #include "plat.h"
 #include "net.h"
 #include "version.h"
+#include "netlist.h"
 
 #ifdef _WIN32
 #pragma comment(lib, "ws2_32.lib")
@@ -1212,6 +1213,16 @@ static void sendQueries(void)
         to.sin_addr.s_addr = htonl(INADDR_BROADCAST);
         to.sin_port = htons((unsigned short)g_netCfg.discoveryPort);
         rawSend(&to, pkt, HDR + 4);
+    }
+    netListPoll();                              /* modern (2027-01-02): and the games on the internet list */
+    {
+        unsigned long ip;
+        int port;
+        for (i = 0; netListGet(i, &ip, &port); i++) {
+            to.sin_addr.s_addr = ip;
+            to.sin_port = htons((unsigned short)port);
+            rawSend(&to, pkt, HDR + 4);
+        }
     }
     to.sin_addr.s_addr = htonl(INADDR_LOOPBACK); /* and the instances on this PC */
     for (i = 0; i < LOCAL_PORTS; i++) {

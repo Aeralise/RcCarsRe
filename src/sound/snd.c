@@ -73,6 +73,16 @@
 #include "gamepad.h"
 #ifndef RCRE_PLAT_SDL
 #include "dsoft.h"
+#include "sndwatch.h"
+#endif
+#ifndef DSERR_BUFFERLOST               /* (the SDL build's subset of dsound.h; its mixer never answers these) */
+#define DSERR_BUFFERLOST ((HRESULT)0x88780096)
+#endif
+#ifndef DSERR_NODRIVER
+#define DSERR_NODRIVER ((HRESULT)0x88780078)
+#endif
+#ifndef DSBSTATUS_BUFFERLOST
+#define DSBSTATUS_BUFFERLOST 2
 #endif
 
 static IDirectSound8 *s_ds;         /* the driver (0x14823a8 set when it runs) */
@@ -108,9 +118,13 @@ int sndDiag(void)
     return s_diag;
 }
 
+static int s_lost;                  /* rebuild only: the driver's device is gone (sndRevive) */
+
 static HRESULT dsCheck(HRESULT hr, int site, const char *what)
 {
     static unsigned char seen[16];
+    if (hr == DSERR_BUFFERLOST || hr == DSERR_NODRIVER)
+        s_lost = 1;
     if (FAILED(hr) && site >= 0 && site < 16 && !seen[site]) {
         seen[site] = 1;
         logErr("SND: DirectSound %s failed (0x%08x)", what, (unsigned)hr);
@@ -196,16 +210,17 @@ int sndInit(void)
     primary();
     g_sceneSoundHook = soundObjHook;            /* 0x48355b: 0x710f24 = 0x483b00 */
     sndSettings();
+#ifndef RCRE_PLAT_SDL
+    if (!sndCapOn())
+        sndWatchStart();
+#endif
     return 1;
 }
 
-void sndTerm(void)
+/* the wave files' buffers given back; their records stay */
+static void wavesRelease(void)
 {
     int i, j;
-    g_sceneSoundHook = NULL;                    /* 0x483588 */
-    for (i = 0; i < SND_CHANNELS; i++)
-        if (s_chan[i])
-            sndChannelStopNow(s_chan[i]);
     for (i = 0; i < s_nWaves; i++) {
         memFree(s_waves[i].fxPcm);
         s_waves[i].fxPcm = NULL;
@@ -224,6 +239,19 @@ void sndTerm(void)
             }
         }
     }
+}
+
+void sndTerm(void)
+{
+    int i;
+#ifndef RCRE_PLAT_SDL
+    sndWatchStop();
+#endif
+    g_sceneSoundHook = NULL;                    /* 0x483588 */
+    for (i = 0; i < SND_CHANNELS; i++)
+        if (s_chan[i])
+            sndChannelStopNow(s_chan[i]);
+    wavesRelease();
     s_nWaves = 0;
     if (s_lis3d)                                /* 0x492e50 */
         IDirectSound3DListener_Release(s_lis3d);
@@ -358,7 +386,7 @@ static int snd8IsPlaying(IDirectSoundBuffer *b)
 {
     DWORD status = 0;
     return b && SUCCEEDED(dsCheck(IDirectSoundBuffer_GetStatus(b, &status), 2, "GetStatus")) &&
-           (status & DSBSTATUS_PLAYING);
+           !(status & DSBSTATUS_BUFFERLOST && (s_lost = 1)) && (status & DSBSTATUS_PLAYING);
 }
 
 /* ---- the sound files "snm" ---- */
@@ -1892,6 +1920,104 @@ static void snd3DLog(void)
  * the audibility, the pan and the volume; paused or muted channels only stop their buffer.
  * n: the cameras, cams: their camera-to-world matrices; the DS3D listener at the first (0x495090), the deferred 3D
  * settings committed every 0.05 s (0x493d80). */
+static int s_muted;                 /* sndUpdate's BackgroundSound=0 */
+#ifndef RCRE_PLAT_SDL
+static void oneShotsReclaim(int all);
+
+/* rebuild only (GitHub issue 2): is the driver's device still there? A looping buffer that plays but stands for a second is
+ * a dead one too */
+static int deviceGone(DWORD now)
+{
+    static int seen = -1, same;
+    static DWORD changedAt, lookAt, lastPos;
+    static IDirectSoundBuffer *last;
+    IDirectSoundBuffer *b = NULL;
+    DWORD pos = 0;
+    int c = sndWatchChanges(), i;
+    if (seen < 0)
+        seen = c;
+    if (c != seen) {
+        seen = c;
+        changedAt = now | 1;
+    }
+    if (changedAt && now - changedAt > 700) {   /* (Windows tells it several times in a row) */
+        changedAt = 0;
+        logMsg("SND: another playback device is the default now");
+        return 1;
+    }
+    if (now - lookAt < 200)
+        return 0;
+    lookAt = now;
+    for (i = 0; i < SND_CHANNELS && !b; i++)
+        if (s_chan[i] && s_chan[i]->buf && s_chan[i]->cur && (s_chan[i]->cur->flags & SNDE_LOOP) &&
+            s_chan[i]->cur->file->lengthMs > 300 && snd8IsPlaying(s_chan[i]->buf))
+            b = s_chan[i]->buf;
+    if (!b || FAILED(IDirectSoundBuffer_GetCurrentPosition(b, &pos, NULL))) {
+        last = NULL;
+        return 0;
+    }
+    same = b == last && pos == lastPos ? same + 1 : 0;
+    last = b;
+    lastPos = pos;
+    if (same < 6)
+        return 0;
+    same = 0;
+    logMsg("SND: the playing buffers stand still");
+    return 1;
+}
+
+/* the driver again on the present default device: every file is read again, the channels go on by their own clocks */
+static void revive(void)
+{
+    static DWORD at;
+    DWORD now = platTicksMs();
+    int i, j, had = s_ds != NULL;
+    if (at && now - at < 2000)      /* (not there yet: asked again every 2 s) */
+        return;
+    at = now | 1;
+    if (had) {
+        oneShotsReclaim(1);
+        for (i = 0; i < SND_CHANNELS; i++)
+            if (s_chan[i])
+                s_chan[i]->buf = NULL;
+        wavesRelease();
+        for (i = 0; i < s_nWaves; i++) {
+            for (j = 0; j < SND_BUFFERS; j++)
+                s_waves[i].used[j] = s_waves[i].fxCap[j] = 0;
+            s_waves[i].fxTried = 0;
+        }
+        rvClose();
+        if (s_lis3d)
+            IDirectSound3DListener_Release(s_lis3d);
+        s_lis3d = NULL;
+        if (s_primary)
+            IDirectSoundBuffer_Release(s_primary);
+        s_primary = NULL;
+        IDirectSound8_Release(s_ds);
+        s_ds = NULL;
+    }
+    if (FAILED(DirectSoundCreate8(NULL, &s_ds, NULL)))
+        s_ds = NULL;
+    if (s_ds && FAILED(IDirectSound8_SetCooperativeLevel(s_ds, g_hWnd, DSSCL_PRIORITY))) {
+        IDirectSound8_Release(s_ds);
+        s_ds = NULL;
+    }
+    if (!s_ds) {
+        if (had)
+            logMsg("SND: no playback device; it is looked for every 2 s");
+        return;
+    }
+    s_lost = 0;
+    primary();
+    for (i = 0; i < s_nWaves; i++)
+        waveFill(&s_waves[i]);
+    modernApplyMasterVolume();
+    if (s_muted)
+        sndPrimarySetVolume(-100.0f);
+    logMsg("SND: DirectSound started again: %i files in %u ms", s_nWaves, (unsigned)(platTicksMs() - now));
+}
+#endif
+
 void sndUpdate(int n, const float *const *cams)
 {
     DWORD now;
@@ -1899,12 +2025,24 @@ void sndUpdate(int n, const float *const *cams)
     int i, run, a;
     s_nListeners = 0;
     s_listener = 0;
+#ifndef RCRE_PLAT_SDL
+    if (!dsoftActive() && !sndCapOn() && (s_ds || s_lost)) {
+        static int aid = -1;        /* rebuild only, a test aid (default off): RCCARSRE_SNDLOST=<s>: the device goes then */
+        if (aid < 0)
+            aid = getenv("RCCARSRE_SNDLOST") ? atoi(getenv("RCCARSRE_SNDLOST")) * 1000 : 0;
+        if (aid > 0 && (aid -= (int)(g_gmp.dt * 1000.0f)) <= 0)
+            s_lost = 1, aid = 0;
+        if (s_lost || deviceGone(platTicksMs())) {
+            s_lost = 1;
+            revive();
+        }
+    }
+#endif
     if (!s_ds || n > SND_LISTENERS)
         return;
     {   /* [Sound] BackgroundSound=0: the effects are silent while the game's window is not in front (the
          * original's DirectSound focus behaviour, done here so it always comes back); 1: heard in the background.
          * Not in VR (the headset's app has the focus). The primary volume is saved and restored. */
-        static int s_muted;
         static float s_savedDb;
         /* "in the background" = the foreground window belongs to another process (a window of our own, e.g. a
          * dialog or the borderless window's owner, does not count: comparing with g_hWnd alone muted the menus) */

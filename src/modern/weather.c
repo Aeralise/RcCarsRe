@@ -84,6 +84,7 @@
 #include "csi.h"
 #include "tex.h"
 #include "racers.h"
+#include "race.h"
 #include "carphys.h"
 #include "snow.h"
 #include "luamod.h"
@@ -680,6 +681,7 @@ static void rainSound(int alive, int cap)
         share = 1.0f;
     dB = 20.0f * log10f(share < 0.05f ? 0.05f : share) + (s_cur ? s_cur->rainVolume : -5.0f);
     if (!s_rainH || !sndWavePlaying(s_rainH)) {
+        sndWaveStop(s_rainH);       /* (one that stands for a moment: else it would play on with no handle, in the menus too) */
         s_rainH = sndPlayWaveH(s_rainWave, s_rainSize, dB, 1);
         sndWaveRole(s_rainH, SFXR_RAIN, 1.0f);      /* ([Sound]: duller under a roof) */
         return;
@@ -781,6 +783,11 @@ static void frame(void)
     float dt = g_gmp.dt, w;
     if (s_cur && (s_cur->snow || s_cur->freeze))
         snowFrame(g_gmp.idle ? 0.0f : dt);
+    if (s_cur && !gmRaceScreen()) { /* (the race is left, its map stays until the next one: no rain in the menus) */
+        soundsStop();
+        padWeather(0.0f, 0.0f);
+        return;
+    }
     if (!s_cur || !(s_cur->rain || s_cur->lightning) || g_gmp.idle || !(dt > 0.0f))
         return;
     if (dt > 0.1f)

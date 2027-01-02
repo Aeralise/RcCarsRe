@@ -380,6 +380,16 @@ void netUpnpFrame(void)
     text[sizeof(text) - 1] = 0;
     chatLocal(text, 0xffd23c);
     logMsg("UPnP: %s", text + 9);
+    if (g_netCfg.serverList)
+        chatLocal("[SERVER] /list shows this game to everybody on the internet list", 0xffd23c);
+}
+
+int netUpnpAddress(char *out, int size)
+{
+    if (s_state != UP_OK || !s_ext[0])
+        return 0;
+    lstrcpynA(out, s_ext, size);
+    return 1;
 }
 
 /* the join secret of the hosted / joined session: rcre1:<address>:<port>:<session id> */

@@ -436,7 +436,7 @@ opens the main menu).
 
 Console commands (`help` lists them): `quit`, `menu`, `track <name>` / `tracks`, `car <0..2>` (the next `track`'s car),
 `model <name>` / `models [filter]`, `set <key> <value>` / `get <key>` / `keys` (the live ini keys: ShowFps,
-UiScale, HudScale, FpsLimit, VSync, Shadows and the shadow tuning, SSAO, Reflections, WaterFx, PointLights, LmTint,
+UiScale, HudScale, FpsLimit, MenuFpsLimit, VSync, Shadows and the shadow tuning, SSAO, Reflections, WaterFx, PointLights, LmTint,
 HorPlus, GaugeFix, AlphaCutout, AiExhaust, GhostAlpha, PauseFreeze, Rumble, PadCamera*, MouseCamera*; this session
 only, `RcCarsRe.ini` is not written; there is no Fov key), `fps`, `timescale <x>` (0.01 .. 10), `freecam` (the race
 camera detached: W A S D, Q / E down / up, Shift faster, mouse or arrow keys look; the car keeps its controls),

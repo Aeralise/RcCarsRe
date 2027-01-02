@@ -40,6 +40,7 @@
 #include "chat.h"
 #include "modern.h"
 #include "gmnet.h"
+#include "netface.h"
 #include "luamod.h"
 #include "luafx.h"
 #include "race.h"
@@ -163,13 +164,25 @@ static int chatToNet(const char *text, int split, int color1, int color2, int pr
 }
 
 /* G_IF 0x3ef (0x4dd530): a network chat line into the store */
-void chatStoreNet(const void *data, unsigned size)
+void chatStoreNet(const void *data, unsigned size, const void *sender)
 {
     CHATNET m;
+    int i;
     if (!data || size < sizeof(m))
         return;
     memcpy(&m, data, sizeof(m));
     m.text[sizeof(m.text) - 1] = 0;         /* (rebuild only) */
+    for (i = 1; i < g_netRecCount; i++)     /* (modern, 2027-01-02: a line of a game with other letters in this one's) */
+        if (sender && g_netRec[i].player == sender && g_netRec[i].cp && g_netRec[i].cp != (int)langCodePage()) {
+            char t[sizeof(m.text)];
+            int k = m.split > 0 && m.split < (int)sizeof(m.text) ? m.split : 0;
+            netFaceText((unsigned)g_netRec[i].cp, m.text, k, t, sizeof(t));
+            m.split = k ? (int)strlen(t) : m.split;
+            netFaceText((unsigned)g_netRec[i].cp, m.text + k, (int)sizeof(m.text), t + (k ? m.split : 0),
+                        (int)sizeof(t) - (k ? m.split : 0));
+            memcpy(m.text, t, sizeof(m.text));
+            break;
+        }
     logLevel(5, "CHAT (network): %s\n", m.text);
     chatStore(m.text, m.split, (unsigned)m.color1, (unsigned)m.color2, m.prio);
     luaEvChat(m.text, m.split);             /* (modern Lua: onChat, read only) */

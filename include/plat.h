@@ -46,6 +46,8 @@ void platSetTitle(const char *text);    /* SetWindowTextA (the game's text, the 
 void platShowWindow(int show);          /* 1: ShowWindow(SW_SHOW) + UpdateWindow; 0: ShowWindow(SW_HIDE) */
 void platWindowToFront(void);           /* SetForegroundWindow */
 int platIsForeground(void);             /* the game window has the keyboard focus (GetForegroundWindow() == g_hWnd) */
+int platClipboardSet(const char *text); /* plain ASCII text onto the clipboard; 1 done */
+int platOpenUrl(const char *url);       /* a page of ours in the player's browser; 1 done */
 int platModHeld(int which);             /* 0 Shift, 1 Ctrl, 2 Alt held on the keyboard now (GetAsyncKeyState) */
 int platAppInForeground(void);          /* the foreground window is one of this process's (luafx.c) */
 int platAppInBackground(void);          /* the foreground window belongs to another process (snd.c BackgroundSound) */

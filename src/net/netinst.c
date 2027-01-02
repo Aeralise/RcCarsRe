@@ -106,7 +106,8 @@ static void setBind(const char *v)
 }
 
 /* a network display name made safe: spaces trimmed at both ends, at most max characters (the profile's 10 for a
- * player, 0x3f for a session), printable ASCII only (the game font's letters; anything else '?') */
+ * player, 0x3f for a session), printable ASCII only (the game font's letters; anything else '?'); a player's
+ * also with the letters of the game's own language, which the others' games put into theirs (gmnet.c 'CPAG') */
 static void safeName(const char *in, char *out, int max)
 {
     int n = 0, i;
@@ -114,7 +115,7 @@ static void safeName(const char *in, char *out, int max)
         in++;
     for (i = 0; in[i] && n < max; i++) {
         unsigned char c = (unsigned char)in[i];
-        out[n++] = c >= 0x20 && c < 0x7f ? (char)c : '?';
+        out[n++] = (c >= 0x20 && c < 0x7f) || (c >= 0xa0 && max == 10) ? (char)c : '?';
     }
     while (n > 0 && out[n - 1] == ' ')
         n--;
@@ -269,6 +270,7 @@ void netCfgLoad(void)
     g_netCfg.carChoice = iniInt(path, "NetCarChoice", 1, 1) != 0;  /* (added 2026-11-15) */
     g_netCfg.steamProfile = iniInt(path, "SteamProfile", 1, 1) != 0;   /* (added 2026-12-29) */
     g_netCfg.upnp = iniInt(path, "NetUPnP", 1, 1) != 0;
+    g_netCfg.serverList = iniInt(path, "NetServerList", 1, 1) != 0;    /* (added 2027-01-02) */
     g_netCfg.discordJoin = iniInt(path, "NetDiscordJoin", 1, 1) != 0;
     g_netCfg.discordAutoAccept = iniInt(path, "NetDiscordAutoAccept", 1, 1) != 0;
     {   /* ChatKey: a letter, a digit, F1 .. F12, Enter or Tab (default Z) */

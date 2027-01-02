@@ -242,6 +242,7 @@ typedef struct MODERN {
     int texThreads;         /* [Graphics] TexThreads (added 2026-12-03, src\modern\texpar.c): 0 = auto (default, every
                              * logical processor) the mods' textures decoded on that many threads at a map's load;
                              * 1 = the original serial loading; 2 .. 65 a fixed count */
+    int menuFps;        /* (2027-01-02) MenuFpsLimit: the menus' and the pause's frames per second, 0 as in the race */
 } MODERN;
 
 enum { VKPRESENT_AUTO, VKPRESENT_FIFO, VKPRESENT_MAILBOX, VKPRESENT_IMMEDIATE };

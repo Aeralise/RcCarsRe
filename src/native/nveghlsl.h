@@ -193,7 +193,7 @@ static const char s_vegFolVs[] =
     "  [branch] if (folEye.w > 0.5) {\n"
     "    float4 r = folFill.Load((int)vid); uint w = (uint)r.w, q = w & 7u; float rank = r.w - (float)w;\n"
     "    float d = length(r.xyz - folEye.xyz), end = 95.0 - 82.0 * sqrt(rank);\n"
-    "    float k = saturate((end - d) / (0.22 * end)); k *= 1.0 + 0.3 * saturate(d / 60.0);\n"
+    "    float k = saturate((end - d) / (0.45 * end)); k *= 1.0 + 0.3 * saturate(d / 60.0);\n"
     "    if (folEye.w < 1.5) k *= smoothstep(0.25, 0.9, d);\n"
     "    if (q > 0u) fq = float2(q == 1u || q == 4u ? -1.0 : 1.0, q < 3u ? 1.0 : -1.0);\n"
     "    int b = (int)folN.x + (int)(w >> 3) * 2; c = folCrowns.Load(b).xyz; e = folCrowns.Load(b + 1);\n"

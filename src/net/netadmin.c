@@ -37,6 +37,7 @@
 #include "plat.h"
 #include "gmp.h"
 #include "net.h"
+#include "netlist.h"
 #include "gmnet.h"
 #include "modtracks.h"
 #include "players.h"
@@ -542,7 +543,7 @@ static void hostCommand(NETPLAYER *from, const char *line)
         reply(from, "Commands: /players /votekick <name|#n> /votemap <track> /voterestart /yes /no");
         if (host)
             reply(from, "Host: /kick /ban <name|#n> [reason] /unban <name|id> /bans /say <text> /map <track> /laps <n> "
-                        "/mode [id|race] /cancelvote");
+                        "/mode [id|race] /list /cancelvote");
         return;
     }
     if (!_stricmp(cmd, "players")) {
@@ -695,6 +696,11 @@ static void hostCommand(NETPLAYER *from, const char *line)
             list[sizeof(list) - 1] = 0;
             notice(NET_TO_ALL, 1, list);
         }
+    } else if (!_stricmp(cmd, "list")) {        /* modern (2027-01-02): this game on the internet list (netlist.c) */
+        char addr[64] = "", text[0x80];
+        netUpnpAddress(addr, sizeof(addr));
+        netListShare(addr, netGamePort(), text, sizeof(text));
+        reply(from, "%s", text);
     } else if (!_stricmp(cmd, "cancelvote")) {
         if (s_vote.on)
             voteEnd(0, " (cancelled by the host)");

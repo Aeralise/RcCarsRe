@@ -37,6 +37,7 @@
 #include "r3dscene.h"
 #include "carphys.h"
 #include "racers.h"
+#include "race.h"
 #include "water.h"
 #include "weather.h"
 #include "sndmix.h"
@@ -781,7 +782,7 @@ void ambFrame(float dt, int paused)
     int i, ws = g_modern.weatherSound;
     if (!g_scene || !p || (amb <= 0.0f && !ws))
         return;
-    if (paused) {                   /* (the race stands: silent, as the original's channels) */
+    if (paused || !gmRaceScreen()) {    /* (the menus after a race: its map is still there; the race stands: silent, as the original's channels) */
         for (i = 0; i < LAYERS; i++)
             if (s_l[i].v)
                 sndLiveSet(s_l[i].v, 0, -100.0f, NULL);

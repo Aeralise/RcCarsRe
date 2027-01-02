@@ -74,6 +74,9 @@ a versenyben is van chat, a hostnak szerverparancsai (kick, ban, say, pálya és
 Teszteléshez két példány is futhat egy gépen. Hogyan működik:
 [English](docs/MULTIPLAYER.md) | [Magyar](docs/MULTIPLAYER.hu.md) | [Русский](docs/MULTIPLAYER.ru.md) | [Polski](docs/MULTIPLAYER.pl.md).
 
+A nyitott játékok az **[internetes listán](https://frankhun88453.github.io/RcCarsRe/)** és a játék Csatlakozás képernyőjén is látszanak; a sajátodat a lobby
+chatjébe írt `/list` teszi ki ([részletek](docs/serverlist.md)).
+
 A játékosok a Steam-nevükkel látszanak, az eredménytáblán a Steam-képükkel is; Steam nélkül a kampány profiljának neve
 és képe jelenik meg. A játék ezeket a gépen lévő Steam kliens fájljaiból olvassa, és csak a játékmenet játékosainak
 küldi el; a `SteamProfile=0` kikapcsolja. Mindenkinek ugyanaz az RcCarsRe verzió kell.

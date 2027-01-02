@@ -459,8 +459,11 @@ static void modButton(GMPGROUP *g)
         gmpDestroyAddressPtr(a);
     else if (a)
         gmrButtonSetText(a, (UINT_PTR)name);
-    else if (name[0])
+    else if (name[0]) {
         gmrDialogButton(g, 5, (UINT_PTR)name, CH_MOD, 1, 0, 0);
+        /* (made while the screen is up it has missed the slide-in) */
+        gmpSendMsg(gmpGroupFind(g, GMR_BTN, CH_MOD), 0x267, NULL, NULL);
+    }
 }
 
 /* @ 0x4be260 */

@@ -354,7 +354,8 @@ static int gifProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *sel
         return 1;
     case 0x3ef:
         if (param && ((const GMNETMSG *)param)->data) {
-            chatStoreNet(((const GMNETMSG *)param)->data, ((const GMNETMSG *)param)->size);
+            chatStoreNet(((const GMNETMSG *)param)->data, ((const GMNETMSG *)param)->size,
+                         ((const GMNETMSG *)param)->sender);
             if (((const GMNETMSG *)param)->size >= 0x3c) {     /* (modern: the host's chat log) */
                 char t[0x3d];
                 memcpy(t, ((const GMNETMSG *)param)->data, 0x3c);

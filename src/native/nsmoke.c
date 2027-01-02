@@ -69,6 +69,13 @@ static int s_state;                 /* 0 not made, 1 ready, -1 failed */
 static int s_samples;
 static ID3D11VertexShader *s_vs, *s_vsShade, *s_vsVol, *s_vsBeam;   /* (..Vol, ..Beam: with Volumetrics=1) */
 static ID3D11PixelShader *s_ps, *s_psShade, *s_psVol, *s_psBeam;
+static ID3D11PixelShader *s_psHalf, *s_psVolHalf, *s_psJoinPuffs;   /* the close puffs in half the size (nsmokeFlush) */
+static ID3D11Texture2D *s_ph;
+static ID3D11RenderTargetView *s_phRtv;
+static ID3D11ShaderResourceView *s_phSrv;
+static UINT s_phW, s_phH;
+static ID3D11BlendState *s_bsHalf;
+static float s_cover;               /* the run's puffs' pixels / the view's */
 static ID3D11Texture3D *s_grid;
 static ID3D11ShaderResourceView *s_gridSrv;
 static ID3D11SamplerState *s_gridSmp;
@@ -313,6 +320,14 @@ void nsmokeRelease(void)
     RELEASE(s_vs, ID3D11VertexShader);
     RELEASE(s_vsShade, ID3D11VertexShader);
     RELEASE(s_ps, ID3D11PixelShader);
+    RELEASE(s_psHalf, ID3D11PixelShader);
+    RELEASE(s_psVolHalf, ID3D11PixelShader);
+    RELEASE(s_psJoinPuffs, ID3D11PixelShader);
+    RELEASE(s_phRtv, ID3D11RenderTargetView);
+    RELEASE(s_phSrv, ID3D11ShaderResourceView);
+    RELEASE(s_ph, ID3D11Texture2D);
+    RELEASE(s_bsHalf, ID3D11BlendState);
+    s_phW = s_phH = 0;
     RELEASE(s_vsVol, ID3D11VertexShader);
     RELEASE(s_vsBeam, ID3D11VertexShader);
     RELEASE(s_psVol, ID3D11PixelShader);
@@ -347,9 +362,9 @@ void nsmokeRelease(void)
 /* an entry of s_smokeHlsl compiled with a head of its own */
 static ID3DBlob *compile(const char *entry, const char *target, int steps, int volu)
 {
-    static char src[sizeof(s_smokeHlsl) + 96];
-    _snprintf(src, sizeof(src), "%s%s#define STEPS %i\n%s", s_samples > 1 ? "#define DEPTH_MS 1\n" : "",
-              !volu ? "" : *target == 'p' ? "#define VOLU 1\n#define ONE_TAP 1\n" : "#define VOLU 1\n", steps, s_smokeHlsl);
+    static char src[sizeof(s_smokeHlsl) + 128];
+    _snprintf(src, sizeof(src), "%s%s%s#define STEPS %i\n%s", s_samples > 1 ? "#define DEPTH_MS 1\n" : "",
+              volu & 2 ? "#define HALFRES 1\n" : "", !(volu & 1) ? "" : *target == 'p' ? "#define VOLU 1\n#define ONE_TAP 1\n" : "#define VOLU 1\n", steps, s_smokeHlsl);
     src[sizeof(src) - 1] = 0;
     return nrAtmoCompile(src, strlen(src), entry, target);   /* (through the shader cache) */
 }
@@ -410,7 +425,8 @@ static int make(ID3D11Device *dev, int samples)
           vsMake(dev, "vsJoin", 1, &s_vsJoin);
     ok &= psMake(dev, "psSmoke", 3, 0, &s_ps) && psMake(dev, "psShade", 1, 0, &s_psShade) &&
           psMake(dev, "psSmoke", 4, 1, &s_psVol) && psMake(dev, "psBeam", 1, 1, &s_psBeam) &&
-          psMake(dev, "psJoin", 1, 1, &s_psJoin);
+          psMake(dev, "psJoin", 1, 1, &s_psJoin) && psMake(dev, "psSmoke", 3, 2, &s_psHalf) &&
+          psMake(dev, "psSmoke", 4, 3, &s_psVolHalf) && psMake(dev, "psJoinPuffs", 1, 1, &s_psJoinPuffs);
     memset(&bd, 0, sizeof(bd));
     bd.ByteWidth = sizeof(s_puff);
     bd.Usage = D3D11_USAGE_DYNAMIC;
@@ -443,6 +459,11 @@ static int make(ID3D11Device *dev, int samples)
     bl.RenderTarget[0].BlendOpAlpha = D3D11_BLEND_OP_ADD;
     bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
     ok &= SUCCEEDED(ID3D11Device_CreateBlendState(dev, &bl, &s_bs));
+    bl.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ONE;
+    bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_INV_SRC_ALPHA;
+    ok &= SUCCEEDED(ID3D11Device_CreateBlendState(dev, &bl, &s_bsHalf));
+    bl.RenderTarget[0].SrcBlendAlpha = D3D11_BLEND_ZERO;
+    bl.RenderTarget[0].DestBlendAlpha = D3D11_BLEND_ONE;
     bl.RenderTarget[0].DestBlend = D3D11_BLEND_ONE;
     ok &= SUCCEEDED(ID3D11Device_CreateBlendState(dev, &bl, &s_bsAdd));
     memset(&dd, 0, sizeof(dd));     /* (tested with the sphere's front, so what is hidden costs nothing) */
@@ -478,6 +499,7 @@ int nsmokeBegin(float x, float y, float w, float h)
 {
     NRVEGENV env;
     s_n = s_open = s_cbSet = 0;
+    s_cover = 0.0f;
     if (!g_modern.depthParticles || g_d8.offTarget || g_d8.shPass || w < 1.0f || !nrVegEnv(&env))
         return 0;
     if (!make(env.dev, env.samples))
@@ -502,6 +524,10 @@ void nsmokeAdd(const float *pos, float half, float depth, unsigned color, float 
         nsmokeFlush();
     p = &s_puff[s_n++];
     memcpy(p->c, pos, sizeof(p->c));
+    {   /* (its square on the screen, at most the whole view) */
+        float c = 4.0f * half * half / (s_vp.Width * s_vp.Height);
+        s_cover += c > 1.0f ? 1.0f : c;
+    }
     p->r = fabsf(half) * s_pxToSlope * depth * 0.95f;
     p->r = p->r > 0.002f ? p->r : 0.002f;
     p->col = color;
@@ -829,15 +855,46 @@ void nsmokeBeams(void)
     nrVegDone();
 }
 
+/* the puffs' picture of half the view's size, with an alpha (made again only when a larger view comes) */
+static int puffHalfMake(ID3D11Device *dev, UINT w, UINT h)
+{
+    D3D11_TEXTURE2D_DESC td;
+    if (s_phRtv && w <= s_phW && h <= s_phH)
+        return 1;
+    RELEASE(s_phRtv, ID3D11RenderTargetView);
+    RELEASE(s_phSrv, ID3D11ShaderResourceView);
+    RELEASE(s_ph, ID3D11Texture2D);
+    s_phW = w > s_phW ? w : s_phW, s_phH = h > s_phH ? h : s_phH;
+    memset(&td, 0, sizeof(td));
+    td.Width = s_phW, td.Height = s_phH;
+    td.MipLevels = td.ArraySize = td.SampleDesc.Count = 1;
+    td.Format = DXGI_FORMAT_R16G16B16A16_FLOAT;
+    td.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    return SUCCEEDED(ID3D11Device_CreateTexture2D(dev, &td, NULL, &s_ph)) &&
+           SUCCEEDED(ID3D11Device_CreateRenderTargetView(dev, (ID3D11Resource *)s_ph, NULL, &s_phRtv)) &&
+           SUCCEEDED(ID3D11Device_CreateShaderResourceView(dev, (ID3D11Resource *)s_ph, NULL, &s_phSrv));
+}
+
+/* (2027-01-02, GitHub issue 12: 8 .. 9 ms beside a hatch) puffs right before the eye cover the view many times over: they are
+ * soft there, so they are drawn in half the size and laid over the scene by its depth */
+#define HALF_COVER 0.8f
+
 void nsmokeFlush(void)
 {
+    static const float zero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    ID3D11RenderTargetView *rt = NULL;
+    ID3D11DepthStencilView *ds = NULL;
+    D3D11_VIEWPORT hv;
+    int half;
     NRVEGENV env;
     ID3D11DeviceContext *ctx;
     D3D11_MAPPED_SUBRESOURCE m;
     D3D11_VIEWPORT vp;
     UINT stride = sizeof(PUFF), offset = 0, one = 1;
     int n = s_n;
+    float cover = s_cover;
     s_n = 0;
+    s_cover = 0.0f;
     if (!n || !s_open || !nrVegEnv(&env))
         return;
     ctx = env.ctx;
@@ -861,9 +918,35 @@ void nsmokeFlush(void)
         ID3D11DeviceContext_PSSetShader(ctx, s_psShade, NULL, 0);
         ID3D11DeviceContext_DrawInstanced(ctx, 54, (UINT)n, 0, 0);
     }
+    half = cover > HALF_COVER && puffHalfMake(env.dev, (UINT)ceilf(s_vp.Width * 0.5f), (UINT)ceilf(s_vp.Height * 0.5f));
     ID3D11DeviceContext_VSSetShader(ctx, volumetrics() ? s_vsVol : s_vs, NULL, 0);
-    ID3D11DeviceContext_PSSetShader(ctx, volumetrics() ? s_psVol : s_ps, NULL, 0);
-    ID3D11DeviceContext_DrawInstanced(ctx, 54, (UINT)n, 0, 0);
+    if (!half) {
+        ID3D11DeviceContext_PSSetShader(ctx, volumetrics() ? s_psVol : s_ps, NULL, 0);
+        ID3D11DeviceContext_DrawInstanced(ctx, 54, (UINT)n, 0, 0);
+    } else {
+        hv = s_vp;
+        hv.TopLeftX = hv.TopLeftY = 0.0f, hv.Width *= 0.5f, hv.Height *= 0.5f;
+        ID3D11DeviceContext_PSSetShader(ctx, volumetrics() ? s_psVolHalf : s_psHalf, NULL, 0);
+        ID3D11DeviceContext_OMGetRenderTargets(ctx, 1, &rt, &ds);
+        ID3D11DeviceContext_ClearRenderTargetView(ctx, s_phRtv, zero);
+        ID3D11DeviceContext_OMSetRenderTargets(ctx, 1, &s_phRtv, NULL);
+        ID3D11DeviceContext_OMSetBlendState(ctx, s_bsHalf, NULL, 0xffffffffu);
+        ID3D11DeviceContext_RSSetViewports(ctx, 1, &hv);
+        ID3D11DeviceContext_DrawInstanced(ctx, 54, (UINT)n, 0, 0);
+        ID3D11DeviceContext_OMSetRenderTargets(ctx, 1, &rt, ds);
+        ID3D11DeviceContext_OMSetBlendState(ctx, s_bs, NULL, 0xffffffffu);
+        ID3D11DeviceContext_RSSetViewports(ctx, 1, &s_vp);
+        ID3D11DeviceContext_PSSetShaderResources(ctx, 36, 1, &s_phSrv);
+        ID3D11DeviceContext_IASetInputLayout(ctx, NULL);
+        ID3D11DeviceContext_OMSetDepthStencilState(ctx, s_dsOff, 0);
+        ID3D11DeviceContext_VSSetShader(ctx, s_vsJoin, NULL, 0);
+        ID3D11DeviceContext_PSSetShader(ctx, s_psJoinPuffs, NULL, 0);
+        ID3D11DeviceContext_Draw(ctx, 3, 0);
+        if (rt)
+            ID3D11RenderTargetView_Release(rt);
+        if (ds)
+            ID3D11DepthStencilView_Release(ds);
+    }
     unbindAll(ctx);
     nvegTimerEnd(&s_gt, ctx, n);
     ID3D11DeviceContext_RSSetViewports(ctx, 1, &vp);

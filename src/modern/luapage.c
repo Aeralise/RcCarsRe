@@ -867,6 +867,10 @@ void luaPagesFrame(void)
         return;
     if (v->rebuild) {
         g = v->group;
+        /* A pressed button makes its group busy until its animation ends and it says so itself. Destroyed before
+         * that, it would leave the screen busy for good. */
+        if (gmpGroupIsBusy(g))
+            return;
         while (g->count)
             gmpDestroyAddressPtr(g->items[g->count - 1]);
         if (build(v))

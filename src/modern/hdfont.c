@@ -12,10 +12,13 @@
 #include "rhw.h"
 #include "font.h"
 #include "modern.h"
+
+unsigned langCodePage(void);        /* lang.c */
+
 #ifndef _WIN32
 /* (Linux) the characters through stb_truetype (third_party\stb_headers, public domain / MIT) instead of GDI: the
  * font file of the HdFont name from fontconfig (`fc-match`), else <exe folder>\fonts\<name>.ttf; the game's bytes
- * as the language's code page (1250 Hungarian / Polish, 1251 Russian, else 1252; GDI takes the system's) */
+ * in the language's code page (lang.c langCodePage) */
 #include <stdio.h>
 #include <stdlib.h>
 #include "plat.h"
@@ -294,8 +297,7 @@ int fontMakeHd(FONT *f)
     t.scale = stbtt_ScaleForMappingEmToPixels(&t.info, (float)REF);     /* (CreateFont's -REF: the em height) */
     stbtt_GetFontVMetrics(&t.info, &asc, &desc, &gap);
     t.ascent = (int)(asc * t.scale + 0.5f);
-    t.cp = !_strnicmp(g_langName, "Rus", 3) ? 1251u : !_strnicmp(g_langName, "Hun", 3) ||
-           !_strnicmp(g_langName, "Pol", 3) ? 1250u : 1252u;
+    t.cp = langCodePage();
     bits = (unsigned char *)memCalloc((size_t)bw * bh, 4);
     gb.cov = (unsigned char *)memCalloc((size_t)bw * bh, 1);
     gb.sat = (double *)memCalloc((size_t)(bw + 1) * (bh + 1), sizeof(double));
@@ -320,6 +322,7 @@ int fontMakeHd(FONT *f)
     unsigned char *bits = NULL;
     GLYPHBMP gb;
     int p, ok = 0, bw = REF * 2, bh = REF * 2, K;
+    unsigned cp = langCodePage();   /* (the bytes of the game's texts; GDI reads them by the font's character set) */
     if (!f || !g_modern.hdFont[0])
         return 0;
     K = hdK();                      /* (the factor when the font is made; a later change: fontHdRefresh) */
@@ -331,7 +334,8 @@ int fontMakeHd(FONT *f)
     bi.bmiHeader.biPlanes = 1;
     bi.bmiHeader.biBitCount = 32;
     bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, (void **)&bits, NULL, 0);
-    font = CreateFontA(-REF, 0, 0, 0, FW_NORMAL, 0, 0, 0, ANSI_CHARSET, OUT_TT_ONLY_PRECIS, CLIP_DEFAULT_PRECIS,
+    font = CreateFontA(-REF, 0, 0, 0, FW_NORMAL, 0, 0, 0, cp == 1250 ? EASTEUROPE_CHARSET :
+                       cp == 1251 ? RUSSIAN_CHARSET : ANSI_CHARSET, OUT_TT_ONLY_PRECIS, CLIP_DEFAULT_PRECIS,
                        ANTIALIASED_QUALITY, DEFAULT_PITCH, g_modern.hdFont);
     gb.cov = (unsigned char *)memCalloc((size_t)bw * bh, 1);
     gb.sat = (double *)memCalloc((size_t)(bw + 1) * (bh + 1), sizeof(double));

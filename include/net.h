@@ -84,6 +84,7 @@ int netSessionHostAddress(char *out, int size);             /* rebuild only: a c
 /* ---- modern: Internet play (src\net\netupnp.c) ---- */
 void netUpnpStart(int port);                /* the host started: the UPnP mapping on a worker thread */
 void netUpnpStop(int wait);                 /* the session ended / the exit: our mapping removed */
+int netUpnpAddress(char *out, int size);    /* the router's address once the port is mapped, else 0 */
 void netUpnpFrame(void);                    /* the result shown to the host (once) */
 int netJoinSecret(char *out, int size);     /* "rcre1:<address>:<port>:<session id>" of the session, 0: none */
 int netParseSecret(const char *secret, char *addr, int size, int *port);
@@ -155,6 +156,7 @@ typedef struct NETCFG {
                                      * original: only the skin, the car reset to the first) */
     int steamProfile;               /* SteamProfile: the Steam name and picture in a network game (netface.c) */
     int upnp;                       /* NetUPnP: the host maps its UDP port on the router (netupnp.c) */
+    int serverList;                 /* NetServerList: the join screen asks the internet list's games too (netlist.c) */
     int discordJoin;                /* NetDiscordJoin: the Discord activity carries the join secret / invites */
     int discordAutoAccept;          /* NetDiscordAutoAccept: Discord's "Ask to join" accepted at once */
     int autoJoinOnly;               /* (a join from outside: the test aid's join without its Ready / Race) */
