@@ -57,6 +57,10 @@ No server of ours is needed: one player hosts, the others connect to the host's 
    starts it (RcCarsRe registers its start command for this under
    `HKCU\Software\Classes\discord-<DiscordAppId>`). An "Ask to join" is accepted at once (`NetDiscordAutoAccept=1`);
    with `0` you get a Yes / No box in the lobby.
+5. **Internet list.** Join game also shows the games on the internet list (0.4.2), which is at
+   <https://frankhun88453.github.io/RcCarsRe/>. To put yours there, type `/list` in the lobby's chat: the address is copied and the page opens in
+   your browser; paste it there as a comment (a free GitHub account is needed). Your IP address becomes public then.
+   The game leaves the list by itself some time after you close it. See [serverlist.md](serverlist.md).
 
 The join secret Discord passes to your friends holds your Internet (or LAN) address and port - only friends you let
 join see it. Windows may ask once whether RcCarsRe may use the network: allow it for the networks you play on.
@@ -113,6 +117,7 @@ Type them into the chat with `/`. The host can also type them into the -dev cons
 | `/mode [id]` | host | the game mode of the next race, one a mod registers (e.g. `/mode zombies`); `/mode` lists them, `/mode race` is the normal race. In the lobby only; every player needs the mod |
 | `/votekick <name or #n> [reason]`, `/votemap <track>`, `/voterestart` | everybody | start a vote (a votekick needs `NetVoteKickMin` players, the host included; its target cannot vote) |
 | `/yes`, `/no` (or **F1** / **F2** in a race) | everybody | answer the vote |
+| `/list` | host | copies the address and opens the internet list's page |
 | `/cancelvote` | host | ends the vote |
 
 A vote passes with more than half of the players (its starter counts as yes); it ends after `NetVoteTime`
@@ -156,6 +161,7 @@ short ids, never addresses. Clients write no chat log.
 | `ChatKey` | Z | the race's chat key (a letter, a digit, F1 .. F12, Enter, Tab) |
 | `NetCarChoice` | 1 | Car setup lets you choose the car and parts (0 = the original: only the skin) |
 | `NetUPnP` | 1 | the host opens its port on the router by UPnP |
+| `NetServerList` | 1 | Join game also shows the games on the internet list; 0: your own network only |
 | `NetDiscordJoin` | 1 | Join / Ask to join through Discord (needs `Discord=1`) |
 | `NetDiscordAutoAccept` | 1 | "Ask to join" accepted at once (0 = a Yes / No box) |
 

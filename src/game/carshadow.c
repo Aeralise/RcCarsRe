@@ -28,7 +28,7 @@ static const float s_turn[3] = {90.0f, 90.0f, 90.0f};       /* 0x57384c by the c
 
 /* @ 0x4f9c10 (the shadow sliders of section CarRender; FrameSkipNmb, TextureSizePow2, ShadowDensity and
  * FilterSpeed are read into 0x14c4f40 / 0x14c5384 / 0x14c4f38 / 0x14c54c8 there and have no reader; the CarLight
- * and CarEnvMap parts come with the car light and the environment map) */
+ * and CarEnvMap parts are carEnvLoadSettings, src\game\carenv.c) */
 void carShadowLoadSettings(void)
 {
     static const char *const sizeKey[3] = {"ShadowSize1", "ShadowSize2", "ShadowSize3"};

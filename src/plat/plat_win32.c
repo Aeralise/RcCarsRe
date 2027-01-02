@@ -4,6 +4,7 @@
  * 0x48c0c0, 0x48bc10). */
 #include "gm.h"
 #include <mmsystem.h>
+#include <shellapi.h>
 #include "plat.h"
 
 void platSetTitle(const char *text)
@@ -28,6 +29,29 @@ void platWindowToFront(void)
 int platIsForeground(void)
 {
     return GetForegroundWindow() == g_hWnd;
+}
+
+int platClipboardSet(const char *text)
+{
+    size_t n = strlen(text) + 1;
+    HGLOBAL h;
+    int ok = 0;
+    if (!OpenClipboard(g_hWnd))
+        return 0;
+    if ((h = GlobalAlloc(GMEM_MOVEABLE, n)) != NULL) {
+        memcpy(GlobalLock(h), text, n);
+        GlobalUnlock(h);
+        EmptyClipboard();
+        if (!(ok = SetClipboardData(CF_TEXT, h) != NULL))
+            GlobalFree(h);
+    }
+    CloseClipboard();
+    return ok;
+}
+
+int platOpenUrl(const char *url)
+{
+    return (INT_PTR)ShellExecuteA(g_hWnd, "open", url, NULL, NULL, SW_SHOWNORMAL) > 32;
 }
 
 intptr_t platSendToGame(unsigned msg, uintptr_t wp, intptr_t lp)

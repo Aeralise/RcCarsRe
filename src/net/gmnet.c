@@ -1039,6 +1039,8 @@ static void *playerTlv(int *size)
     netTlvAdd(s_plrTlv, TAG('N', 'A', 'M', 'E'), g_netRec[0].name, 0x10);
     if (g_netRec[0].steam[0])           /* modern (2026-12-29: the Steam name, UTF-8) */
         netTlvAdd(s_plrTlv, TAG('S', 'T', 'N', 'M'), g_netRec[0].steam, sizeof(g_netRec[0].steam));
+    g_netRec[0].cp = (int)langCodePage();   /* modern (2027-01-02, GitHub issue 9: the others' games may have other letters) */
+    netTlvAdd(s_plrTlv, TAG('C', 'P', 'A', 'G'), &g_netRec[0].cp, 4);
     if (g_netRec[0].look[0])            /* modern (the added cars; a game car: no tag, as an original peer) */
         netTlvAdd(s_plrTlv, TAG('L', 'O', 'O', 'K'), g_netRec[0].look, sizeof(g_netRec[0].look));
     if (g_netRec[0].mskin[0])           /* modern (2026-12-10: a mod's registered skin; none: SKIN's paint) */
@@ -1238,9 +1240,15 @@ static void readPlayer(NETREC *r)
     memset(r->steam, 0, sizeof(r->steam));  /* modern (2026-12-29): the Steam name in this game's letters; none: NAME */
     netTlvGet(t, TAG('S', 'T', 'N', 'M'), r->steam, sizeof(r->steam), NULL);
     r->steam[sizeof(r->steam) - 1] = 0;
-    if (r->steam[0]) {
+    r->cp = 0;
+    netTlvGet(t, TAG('C', 'P', 'A', 'G'), &r->cp, 4, NULL);
+    if (r->cp < 1250 || r->cp > 1258)
+        r->cp = 0;
+    {
         char shown[0x10];
-        if (netFaceShown(r->steam, shown, sizeof(shown)))
+        memset(shown, 0, sizeof(shown));
+        if (r->steam[0] ? netFaceShown(r->steam, shown, sizeof(shown)) :
+                          r->cp && r->cp != (int)langCodePage() && netFaceShownCp((unsigned)r->cp, r->name, shown, sizeof(shown)))
             memcpy(r->name, shown, sizeof(shown));
     }
     memset(r->look, 0, sizeof(r->look));    /* modern (the added cars): no 'LOOK' = the game's car */

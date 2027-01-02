@@ -1,5 +1,5 @@
-/* The level's game objects (src\game\lvlobj.c: the classes Stone / People / Seagull / Crab of 0x4a37a0; Seagull
- * and Crab still interim handlers), the People class (src\game\people.c), their leaf functions
+/* The level's game objects (src\game\lvlobj.c registers their classes, a part of 0x4a37a0), the People class
+ * (src\game\people.c), their leaf functions
  * (src\game\lvlmath.c, in the bit-exact harness) and the environment's tyre marks (src\game\envfx.c, 0x52b610). */
 #ifndef LVLOBJ_H
 #define LVLOBJ_H

@@ -1,4 +1,4 @@
-/* Modernisation options of the rebuilt exe (RcCarsRe.ini [Modern]); see src\modern\modern.c. */
+/* Modernisation options of the rebuilt exe (RcCarsRe.ini); see src\modern\modern.c. */
 #ifndef MODERN_H
 #define MODERN_H
 
@@ -7,7 +7,7 @@
 enum {
     DISPLAY_WINDOW,     /* the original: a 640 x 480 window (DPI scaled) */
     DISPLAY_BORDERLESS, /* a borderless window covering the primary monitor */
-    DISPLAY_FULLSCREEN  /* exclusive full screen: comes with the Direct3D 11 renderer, borderless until then */
+    DISPLAY_FULLSCREEN  /* the same as DISPLAY_BORDERLESS (modernBorderless) */
 };
 
 enum { AA_OFF, AA_FXAA, AA_MSAA2, AA_MSAA4 };    /* anti-aliasing (the original: off) */
@@ -93,7 +93,7 @@ typedef struct MODERN {
     int waterFx;            /* the water pass over the original's sea (with Reflections=realtime) */
     int reflectAiCars;      /* the nearest AI cars (0 .. 5) with a realtime cube of their own */
     /* PointLights (experimental, src\modern\ptlight.c) */
-    int pointLights;        /* the lamps of the levels light their surroundings per pixel (0: off, the default) */
+    int pointLights;        /* the lamps of the levels light their surroundings per pixel (0: off) */
     float pointLightRange;  /* a light's reach in metres (the falloff ends there) */
     float pointLightGain;   /* its strength */
     float pointLightFlicker;    /* 0 .. 1: how much a flame's light flickers */
@@ -234,7 +234,7 @@ typedef struct MODERN {
     int showVersion;        /* [General] ShowVersion: 1 (default, added 2026-11-21) RcCarsRe's version faint at the
                              * menus' bottom left (gmrdlg.c); 0: the original (none) */
     /* Weather (src\modern\weather.c; added 2026-12-03) */
-    int weather;            /* Weather: 1 (default) the Quick race page's Weather row (Default / Rain / Storm / Fog / Night); 0: the
+    int weather;            /* Weather: 1 (default) the Quick race page's Weather row (Default and the mods' weathers); 0: the
                              * original page, always dry */
     int weatherNpcs;        /* WeatherNpcs: 0 (default) no people or animals in rain and storm; 1: they stay */
     int weatherGrip;        /* WeatherGrip: 1 (default) the tyres grip less in rain (x 0.85) and storm (x 0.8); 0 */
@@ -245,6 +245,7 @@ typedef struct MODERN {
                              * 1 = the original serial loading; 2 .. 65 a fixed count */
     int uiAspectFix;        /* 1: centred 4:3 UI canvas, 0: stretch UI over the full render area */
     float uiEdgeAspect;     /* 0: auto (physical aspect); otherwise cap edge-anchored menus, shot strips and race HUD */
+    int menuFps;        /* (2027-01-02) MenuFpsLimit: the menus' and the pause's frames per second, 0 as in the race */
 } MODERN;
 
 enum { VKPRESENT_AUTO, VKPRESENT_FIFO, VKPRESENT_MAILBOX, VKPRESENT_IMMEDIATE };

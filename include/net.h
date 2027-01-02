@@ -84,6 +84,7 @@ int netSessionHostAddress(char *out, int size);             /* rebuild only: a c
 /* ---- modern: Internet play (src\net\netupnp.c) ---- */
 void netUpnpStart(int port);                /* the host started: the UPnP mapping on a worker thread */
 void netUpnpStop(int wait);                 /* the session ended / the exit: our mapping removed */
+int netUpnpAddress(char *out, int size);    /* the router's address once the port is mapped, else 0 */
 void netUpnpFrame(void);                    /* the result shown to the host (once) */
 int netJoinSecret(char *out, int size);     /* "rcre1:<address>:<port>:<session id>" of the session, 0: none */
 int netParseSecret(const char *secret, char *addr, int size, int *port);
@@ -129,7 +130,7 @@ void *netTlvFind(NETTLV *t, unsigned tag, unsigned *len);   /* 0x49a3a0 */
 int netTlvAdd(NETTLV *t, unsigned tag, const void *data, unsigned len);     /* 0x49a400 */
 int netTlvGet(NETTLV *t, unsigned tag, void *out, unsigned len, unsigned *got);  /* 0x49a490 */
 
-/* ---- the rebuild's switches (src\net\netinst.c; RcCarsRe.ini [Modern] Net*, env test aids) ---- */
+/* ---- the rebuild's switches (src\net\netinst.c; RcCarsRe.ini [Network] / [Discord] Net*, env test aids) ---- */
 typedef struct NETCFG {
     int port;                       /* NetPort: the host's game port (default 2302; an instance adds N - 1) */
     int discoveryPort;              /* NetDiscoveryPort: the LAN discovery port (default 2301) */
@@ -155,13 +156,14 @@ typedef struct NETCFG {
                                      * original: only the skin, the car reset to the first) */
     int steamProfile;               /* SteamProfile: the Steam name and picture in a network game (netface.c) */
     int upnp;                       /* NetUPnP: the host maps its UDP port on the router (netupnp.c) */
+    int serverList;                 /* NetServerList: the join screen asks the internet list's games too (netlist.c) */
     int discordJoin;                /* NetDiscordJoin: the Discord activity carries the join secret / invites */
     int discordAutoAccept;          /* NetDiscordAutoAccept: Discord's "Ask to join" accepted at once */
     int autoJoinOnly;               /* (a join from outside: the test aid's join without its Ready / Race) */
 } NETCFG;
 extern NETCFG g_netCfg;
 void netInstanceInit(const char *cmdLine);  /* before the log opens: the instance switch */
-void netCfgLoad(void);                      /* after modernLoad: the [Modern] Net* keys and the instance overlay */
+void netCfgLoad(void);                      /* after modernLoad: the ini's Net* keys and the instance overlay */
 const char *netInstanceLogName(void);       /* "game_dbg.log" or "game_dbg_N.log" */
 int netInstanceSkipCheck(void);             /* 1: gmCheckInstance is skipped */
 int netGamePort(void);                      /* the port the host binds (NetPort + instance - 1) */

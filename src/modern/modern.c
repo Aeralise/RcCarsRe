@@ -1,8 +1,8 @@
-/* Modernisation options of the rebuilt exe (not in the original). Read from RcCarsRe.ini next to the exe:
- *   [Modern]
+/* Modernisation options of the rebuilt exe (not in the original). Read from RcCarsRe.ini next to the exe
+ * (the sections are in src\modern\inilayout.c):
  *   DpiScale=1          window sizes follow the monitor's DPI (0 = the original pixel sizes)
  *   Display=borderless  window (the original 640 x 480 window), borderless (covers the primary monitor) or
- *                       fullscreen (exclusive; borderless until the Direct3D 11 renderer exists)
+ *                       fullscreen (the same as borderless)
  *   Width=, Height=     game resolution
  *   UiScale=auto        text (the fonts' scale factor, 1.0 in the original) and the menus' pixel-sized parts
  *                       (the message box, panels, marks, the HUD's pixel parts before HudScale) this many times
@@ -100,7 +100,7 @@
  *                       the PS2 bugs and animals too) get a round soft blob under them (the game's spot texture
  *                       shex_wht), as the cars their blob (src\modern\npcshadow.c); 0 = none, the original (with
  *                       Shadows=realtime they are casters of the shadow map either way)
- *   Reflections=realtime   what the shiny parts reflect (src\modern\reflect.c): original: the original's fixed
+ *   Reflections=original   what the shiny parts reflect (src\modern\reflect.c): original: the original's fixed
  *                       cube `cubemap_racer` on every environment mapped part (car paint, chrome, upgrades, the
  *                       sea's faces that have it); realtime: the player's car (in the split screen each player's)
  *                       reflects a cube drawn around it every frame (the level, the other cars, stones, people, animals, road cars, guards, the sea; not its
@@ -116,13 +116,13 @@
  *     WaterFx=1             the water pass over the original's sea (with Reflections=realtime): the mirrored scene
  *                           with a fresnel term, ripples, the ground seen through shallow water and a soft shore
  *                           line; 0: only the original's sea
- *   PointLights=0       experimental (2026-11-15, a test): 1 = the levels' lamps (beach_3's / country_1 .. 3's oil
+ *   PointLights=1       experimental (2026-11-15, a test): 1 = the levels' lamps (beach_3's / country_1 .. 3's oil
  *                       lanterns, beach_2's bulbs; found by their mesh names) light the walls, the ground and the
- *                       cars around them per pixel (src\modern\ptlight.c; at most 16 per view, no shadows); 0 = off
- *                       (the default: the picture as without the option), with
+ *                       cars around them per pixel (src\modern\ptlight.c; at most 32 per view, no shadows); 0 = off
+ *                       (the picture as without the option), with
  *     PointLightRange=3     a light's reach in metres (0.5 .. 20)
  *     PointLightGain=1      its strength (0 .. 8; half of it on light-mapped surfaces)
- *     PointLightFlicker=0.3 0 .. 1: how much the flames flicker (the electric bulbs a tenth of it)
+ *     PointLightFlicker=0   0 .. 1: how much the flames flicker (the electric bulbs a tenth of it)
  *   NormalMaps=0, DetailTexture=0, Specular=0, Parallax=0   texture depth (2026-11-17, the user's wish;
  *                       src\modern\texdepth.c, research\reimpl\texture_depth.md): normal maps derived from the 3D
  *                       textures, a fine detail grain near the camera, a guessed gloss's highlight, parallax occlusion
@@ -465,6 +465,12 @@ void modernLoad(void)
         g_modern.fpsLimit = FPS_NOLIMIT;
     else
         g_modern.fpsLimit = atoi(scale) < 10 ? 10 : atoi(scale) > 1000 ? 1000 : atoi(scale);
+    GetPrivateProfileStringA("Modern", "MenuFpsLimit", "", scale, sizeof(scale), path);
+    if (!scale[0]) {
+        lstrcpyA(scale, "60");
+        platIniWrite("Modern", "MenuFpsLimit", scale, path);
+    }
+    g_modern.menuFps = atoi(scale) <= 0 ? 0 : atoi(scale) < 30 ? 30 : atoi(scale) > 1000 ? 1000 : atoi(scale);
     GetPrivateProfileStringA("Modern", "VSync", "", scale, sizeof(scale), path);
     if (!scale[0]) {
         lstrcpyA(scale, "on");
@@ -1111,7 +1117,7 @@ void modernLoad(void)
     g_modern.engineFollowsThrottle = atoi(scale) != 0;
     logMsg("Modern settings: EngineFollowsThrottle=%i", g_modern.engineFollowsThrottle);
     GetPrivateProfileStringA("Modern", "CrocoCatch", "", scale, sizeof(scale), path);
-    if (!scale[0]) {                /* (added 2026-12-10, dog.c crocoStep) */
+    if (!scale[0]) {                /* (added 2026-12-10, dog.c crocoSetup) */
         lstrcpyA(scale, "1");
         platIniWrite("Modern", "CrocoCatch", scale, path);
     }
@@ -1480,8 +1486,9 @@ void modernSaveMasterVolume(int v)
     platIniWrite("Modern", "MasterVolume", num, path);
 }
 
-/* the Mods screen's Apply (src\game\menumods.c): the three keys into RcCarsRe.ini next to the exe (only this file is
- * written; the keys are read at the next start, g_modern keeps this start's values) */
+/* the Mods screen's Apply (src\game\menumods.c) and a mod that disables itself (moddisable.c): the three keys into
+ * RcCarsRe.ini next to the exe (only this file is written; the keys are read at the next start, g_modern keeps this
+ * start's values) */
 int modernSaveMods(int mods, const char *order, const char *disabled)
 {
     char path[MAX_PATH], *slash;
@@ -1494,7 +1501,7 @@ int modernSaveMods(int mods, const char *order, const char *disabled)
     ok = platIniWrite("Modern", "Mods", mods ? "1" : "0", path) &&
          platIniWrite("Modern", "ModOrder", order ? order : "", path) &&
          platIniWrite("Modern", "ModsDisabled", disabled ? disabled : "", path);
-    logMsg("Mods screen: %s %s: Mods=%i ModOrder=%s ModsDisabled=%s", ok ? "written to" : "could not write", path,
+    logMsg("Mods: %s %s: Mods=%i ModOrder=%s ModsDisabled=%s", ok ? "written to" : "could not write", path,
            mods != 0, order ? order : "", disabled ? disabled : "");
     return ok;
 }

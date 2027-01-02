@@ -770,7 +770,7 @@ static HAPTOUT *outOf(int p)
     InterlockedExchange(&s_beat, (LONG)GetTickCount());
     if (o->sink) {
         sinkOpen();
-        if (!padSinkLive()) {               /* (the game's clock: sinkClock in padSpeakerFrame, no thread) */
+        if (!padSinkLive()) {               /* (the game's clock: padSpeakerFrame, no thread) */
             o->live = 1;
             return o;
         }

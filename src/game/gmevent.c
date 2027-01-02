@@ -103,7 +103,7 @@ int gmSendEvent(int ev)
         if (!gmpInit(1000, 500, 500, 0x96) || !gmpInitClasses(0x32))
             return 0;
         /* the game's pre / post procedures (0x4a4450, 0x4a4680: busy dialogs swallow input, network objects,
-         * the message tracer of ^DBG) come with the interface and the network */
+         * the message tracer of ^DBG) are not installed: the objects' part is lvlObjPost, the network's netobj.c */
         return 1;
     case 6:                                     /* 0x4e31d0 not reconstructed yet */
         return 1;
@@ -159,8 +159,8 @@ int gmSendEvent(int ev)
         }
         if (g_introState != 0x11)
             return -1;
-        /* -dev: "Initialization complete" on the console and the console focused (the console comes with
-         * the interface classes of the engine); otherwise the main menu */
+        /* -dev: "Initialization complete" on the console and the console focused (the console is not
+         * rebuilt); otherwise the main menu */
         if (g_devMode && (!g_dev || devNoMenu()))
             return 1;
         /* (modern developer mode: -dev shows the main menu all the same, since the original's in-game console that
@@ -197,7 +197,7 @@ int gmSendEvent(int ev)
         return 1;
     case 0x1b:                                  /* the shutdown of _GM_INIT_REND_USER (0x4a6190): the race's
                                                  * widgets, the top screen goes before the renderer and the
-                                                 * textures (0x4a1d40 comes with the race) */
+                                                 * textures (0x4a1d40 is not rebuilt) */
         raceWidgetsDestroy();
         return 1;
     case 0x11:                                  /* _GM_INIT_USER1 (0x4e5070(1)): the menus' mouse */

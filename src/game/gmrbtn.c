@@ -2,8 +2,8 @@
  * (GMR_Header, 0x4b64b0 - 0x4b6900). Both slide in on the dialogs' message 0x267 and out on 0x268 and draw on
  * GMP_RENDER_ITEM. A button sits on a pedestal (`ButtonPodl_right_<slot + 1>`), takes its look from the
  * `ButtonsTextures` atlas (or `RadioButtonsTextures`, `Button_back`, `Button_race`) and moves along the
- * `Button*Spline` curves when it gets / loses the focus or is pressed. The interface sounds (0x4ddcf0) come with
- * the sound. */
+ * `Button*Spline` curves when it gets / loses the focus or is pressed. The interface sounds are gmrPlaySound's
+ * (0x4ddcf0, gmr.c). */
 #include <math.h>
 #include <string.h>
 #include "gm.h"

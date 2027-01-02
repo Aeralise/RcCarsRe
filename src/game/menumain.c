@@ -4,7 +4,7 @@
  * a track's four shots, then the next track) with the track's name and description under them; now and then
  * (one in five track changes) the shots give way to a turning 3D car (`&APV` 0x64d) with the car's name and
  * description. Places come from Settings\dlgMAIN.ini. When the screen comes up it picks the player of config
- * `Player` / `Name` (making one, screen 0x4d1d10, comes with the player screens) and starts the attract-mode
+ * `Player` / `Name` (making one: screen 0x4d1d10, menuplayer.c) and starts the attract-mode
  * timer (0x26d after 180 s, not with -dev: the demo race on Beach_1; the Demo play button sends 0x26d after the
  * slide-out).
  * Modern ([Mods] ModsMenu=1, the default): the "Demo play" button (slot 6, 0x2723 / 0x649, never greyed out in

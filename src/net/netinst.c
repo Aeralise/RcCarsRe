@@ -1,6 +1,6 @@
 /* The rebuild's network switches (not in the original; the user's decisions of 2026-11-15):
- *  - RcCarsRe.ini [Modern]: PlayerName / PlayerName2 (the displayed name of player 1 / the split screen's player 2
- *    in races, results, tables, Discord and the network game; empty = the profile's; at most 10 printable
+ *  - RcCarsRe.ini [General], [Network], [Discord]: PlayerName / PlayerName2 (the displayed name of player 1 / the
+ *    split screen's player 2 in races, results, tables, Discord and the network game; empty = the profile's; at most 10 printable
  *    characters; a display name only, never written into a profile, RCCars.crs or a ghost file; playerDisplayName), NetSessionName (a hosted session's name; empty = the game's
  *    Network\sessionName, "SmashCars Race" by default), NetPort (the host's UDP game port, default 2302), NetDiscoveryPort (the LAN discovery
  *    port, default 2301), NetBind (any = every interface, loopback = 127.0.0.1 only: no LAN, no firewall prompt, or a
@@ -17,8 +17,8 @@
  *    RCCARSRE_NETLOSS=<per cent>, RCCARSRE_NETDELAY=<ms>, RCCARSRE_NETJITTER=<ms> (the transport's simulator),
  *    RCCARSRE_NETAUTO=host | join:<address>[:<port>] (the menus create / join a game by themselves and get ready,
  *    src\game\menunet.c).
- * Later (planned, not built): the Discord join secret "rcre1:<address>:<port>:<session id>" and an Internet list
- * set the join address from outside through the same path as RCCARSRE_NETAUTO=join (netAutoJoinAddress). */
+ * A join from outside (the Discord join secret "rcre1:<address>:<port>:<session id>") is netupnp.c's netRequestJoin.
+ * Planned, not built: an Internet list. */
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <ctype.h>
@@ -106,7 +106,8 @@ static void setBind(const char *v)
 }
 
 /* a network display name made safe: spaces trimmed at both ends, at most max characters (the profile's 10 for a
- * player, 0x3f for a session), printable ASCII only (the game font's letters; anything else '?') */
+ * player, 0x3f for a session), printable ASCII only (the game font's letters; anything else '?'); a player's
+ * also with the letters of the game's own language, which the others' games put into theirs (gmnet.c 'CPAG') */
 static void safeName(const char *in, char *out, int max)
 {
     int n = 0, i;
@@ -114,7 +115,7 @@ static void safeName(const char *in, char *out, int max)
         in++;
     for (i = 0; in[i] && n < max; i++) {
         unsigned char c = (unsigned char)in[i];
-        out[n++] = c >= 0x20 && c < 0x7f ? (char)c : '?';
+        out[n++] = (c >= 0x20 && c < 0x7f) || (c >= 0xa0 && max == 10) ? (char)c : '?';
     }
     while (n > 0 && out[n - 1] == ' ')
         n--;
@@ -224,7 +225,7 @@ static void netIds(void)
            g_netCfg.clientId, g_netCfg.hwid, g_netCfg.macid, nMacs);
 }
 
-/* after modernLoad: the [Modern] Net* keys (written with their defaults when missing), the test aids, and an
+/* after modernLoad: the ini's Net* keys (written with their defaults when missing), the test aids, and an
  * instance's overlay over the display settings */
 void netCfgLoad(void)
 {
@@ -269,6 +270,7 @@ void netCfgLoad(void)
     g_netCfg.carChoice = iniInt(path, "NetCarChoice", 1, 1) != 0;  /* (added 2026-11-15) */
     g_netCfg.steamProfile = iniInt(path, "SteamProfile", 1, 1) != 0;   /* (added 2026-12-29) */
     g_netCfg.upnp = iniInt(path, "NetUPnP", 1, 1) != 0;
+    g_netCfg.serverList = iniInt(path, "NetServerList", 1, 1) != 0;    /* (added 2027-01-02) */
     g_netCfg.discordJoin = iniInt(path, "NetDiscordJoin", 1, 1) != 0;
     g_netCfg.discordAutoAccept = iniInt(path, "NetDiscordAutoAccept", 1, 1) != 0;
     {   /* ChatKey: a letter, a digit, F1 .. F12, Enter or Tab (default Z) */

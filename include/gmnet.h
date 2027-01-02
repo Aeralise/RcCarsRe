@@ -67,6 +67,7 @@ typedef struct NETREC {             /* a player's record: 0x38 bytes, 6 at 0x149
     char mskin[80];                 /* (modern, 2026-12-10) 'MSKN': a mod's registered skin as its texture names
                                      * (modcars.h modSkinNetId), all 0 none: SKIN's paint */
     char steam[0x40];               /* (modern, 2026-12-29) 'STNM': the Steam name (UTF-8), "" none: NAME */
+    int cp;                         /* (modern, 2027-01-02) 'CPAG': the code page of NAME and of the chat lines, 0 unknown */
 } NETREC;
 
 typedef struct NETSETTINGS {        /* 0x149e010 .. 0x149e043 */
@@ -172,9 +173,7 @@ float netClockGet(void);                                        /* 0x4a0e90's mo
 void netClockReset(void);                                       /* 0x4a0e20's mode 8 part */
 void netClockFrame(float dt, float hostClock);                  /* 0x4a0ec0's network parts */
 
-/* ---- modern (server features, src
-et
-etadmin.c) ---- */
+/* ---- modern (server features, src\net\netadmin.c) ---- */
 void netChatSubmit(const char *text);           /* a typed line: "/command" or a chat line */
 void netChatLog(const char *fmt, ...);          /* the host's chat log line (NetChatLog) */
 void netChatLogLine(NETPLAYER *from, const char *text);

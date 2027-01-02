@@ -117,8 +117,7 @@ void modeSetRespawn(int on);        /* rc.mode.respawn */
 int modeTakeBlocked(int *car, char *why, int size);    /* the next queued blocked reset, 0 none */
 int modeRespawnCar(int car);        /* rc.mode.respawnCar: the car put on the nearest road graph point */
 
-/* ---- the network (src\modern
-etmode.c; Lua API 1.5): the host's script decides, see that file ---- */
+/* ---- the network (src\modern\netmode.c; Lua API 1.5): the host's script decides, see that file ---- */
 int netModeRole(void);              /* 0 no network race, 1 the host, 2 a client */
 int modeHost(void);                 /* this machine's script decides (always outside the network) */
 void netModeHostBegin(void);        /* the host, before the level loads: the mode and its option values */

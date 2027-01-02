@@ -1,8 +1,8 @@
 /* Render objects (0x44ed20 - 0x452300 and the mod2 converters 0x4358f0 - 0x4366c0): a MESH of the database becomes
  * a render object: its transform, bounds, vertices, uvs and faces (vertex and uv indices as words, a texture and a
  * render slot per layer), the faces grouped into render packets (runs with the same textures) and the packets
- * into a shader list (runs with the same shader), which the driver draws. Bone weights (0x436230) come with the
- * characters. */
+ * into a shader list (runs with the same shader), which the driver draws. Bone weights: convertWeights
+ * (0x436230). */
 #include <math.h>
 #include <string.h>
 #include "gm.h"

@@ -286,6 +286,8 @@ int crsLoadLanguage(void)
  * the Russian pages hold the Cyrillic letters at their code page 1251 places, the Hungarian ones the accented
  * letters at 1250's) - 1251 for the Cyrillic languages (Russian; a Bulgarian / Ukrainian / ... table of the players),
  * 1250 for the Central European ones (Hungarian, Polish, ...), else 1252 */
+static unsigned tableCodePage(void);
+
 unsigned langCodePage(void)
 {
     static const char *const cyrillic[] = {"Rus", "Bul", "Ukr", "Bel", "Mac", "Kaz", NULL};
@@ -297,7 +299,38 @@ unsigned langCodePage(void)
     for (i = 0; central[i]; i++)
         if (!_strnicmp(g_langName, central[i], strlen(central[i])))
             return 1250;
-    return 1252;
+    return tableCodePage();
+}
+
+/* a language whose name says nothing: a translation is often put into the English table (GitHub issue 4, a Czech game).
+ * Its letters tell: a text half made of bytes from 0xc0 on is Cyrillic; one with both 0xf8 and 0xec again and again is
+ * Czech in 1250 (in 1252 those are the Danish and the Italian letter, which no one language has) */
+static unsigned tableCodePage(void)
+{
+    static const CRSTABLE *of;
+    static unsigned cp = 1252;
+    unsigned i, n = 0, high = 0, r = 0, e = 0;
+    if (of == s_table)
+        return cp;
+    of = s_table;
+    cp = 1252;
+    for (i = 0; s_table && i < s_table->count; i++) {
+        const unsigned char *s = (const unsigned char *)s_table->items[i].str;
+        for (; s && *s; s++)
+            if (*s > 0x40) {
+                n++;
+                high += *s >= 0xc0;
+                r += *s == 0xf8;
+                e += *s == 0xec;
+            }
+    }
+    if (n && high * 2 > n)
+        cp = 1251;
+    else if (r >= 8 && e >= 8)
+        cp = 1250;
+    if (cp != 1252)
+        logMsg("Language: the letters of %s are code page %u's", g_langName, cp);
+    return cp;
 }
 
 /* rebuild only: a typed character (a Unicode code point, from the window's WM_CHAR taken as Unicode, gmwin.c, or

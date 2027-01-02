@@ -1,4 +1,4 @@
-/* Shadows=realtime (RcCarsRe.ini [Modern]; not in the original): a shadow map of the dynamic objects per view
+/* Shadows=realtime (RcCarsRe.ini [Lighting]; not in the original): a shadow map of the dynamic objects per view
  * (src\modern\rtshadow.c). */
 #ifndef RTSHADOW_H
 #define RTSHADOW_H

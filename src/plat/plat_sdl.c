@@ -399,6 +399,16 @@ int platIsForeground(void)
     return s_win && (SDL_GetWindowFlags(s_win) & SDL_WINDOW_INPUT_FOCUS) != 0;
 }
 
+int platClipboardSet(const char *text)
+{
+    return SDL_SetClipboardText(text);
+}
+
+int platOpenUrl(const char *url)
+{
+    return SDL_OpenURL(url);
+}
+
 intptr_t platSendToGame(unsigned msg, uintptr_t wp, intptr_t lp)
 {
 #ifdef _WIN32

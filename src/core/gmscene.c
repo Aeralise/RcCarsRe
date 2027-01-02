@@ -436,7 +436,7 @@ static void drawView(R3D_CAMERA *cam, int index)
 #ifdef RC_NATIVE_RENDER
     nwinView(cam, 1);               /* (... the painted towns', their pictures are in the blended queue) */
 #endif
-    racersDrawGhosts(cam);          /* not in the original: [Graphics] GhostAlpha's see-through ghost cars */
+    racersDrawGhosts(cam);          /* not in the original: [Cars] GhostAlpha's see-through ghost cars */
     ufoViewDraw(cam, index, s_vrEye != 1);  /* not in the original: the extension mod's PS2 UFOs (ufo.c) */
     weatherViewRain(cam, index, s_vrEye != 1);  /* not in the original: the Quick race's rain (weather.c) */
     if (ptLightWanted())

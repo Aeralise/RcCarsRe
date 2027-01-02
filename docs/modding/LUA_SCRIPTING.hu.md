@@ -11,7 +11,7 @@ játék fájljait, egy kivétellel: egy játékmód szkriptje (6. fejezet, API 1
 szabályait (egyelőre egyjátékos módban).
 
 A nyelv a [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, MIT-licenc, lásd
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ez a leírás az API **1.27**-es verziójáé (`RcCarsRe.exe`). A 0.4.0-s exe
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ez a leírás az API **1.31**-es verziójáé (`RcCarsRe.exe`). A 0.4.0-s exe
 csak Direct3D 11-es, VR (OpenXR) és Vulkan nélkül: a lenti VR-megjegyzések csak a VR-t tartalmazó buildekre vonatkoznak.
 
 ## 1. Áttekintés
@@ -66,7 +66,7 @@ Ezeket globális függvényként kell megadni. Mind elhagyható.
 | Esemény | Mikor |
 |---|---|
 | `onLoad()` | a mod belépő szkriptjeinek betöltése után |
-| `onMenu(name)` | a legfelső képernyő megváltozott: `main`, `options`, `quickrace`, `multiplayer`, `twoplayers`, `twosetup`, `players`, `newplayer`, `credits`, `ghost`, `garage`, `championship`, `champwin`, `mods`, `modsettings`, `pause`, `lobby`, `nethost`, `netjoin`, `race`, `results`, `none`, `other` |
+| `onMenu(name)` | a legfelső képernyő megváltozott: `main`, `options`, `quickrace`, `multiplayer`, `twoplayers`, `twosetup`, `players`, `newplayer`, `credits`, `ghost`, `garage`, `championship`, `champwin`, `mods`, `modsettings`, `modpage`, `pause`, `lobby`, `nethost`, `netjoin`, `race`, `results`, `none`, `other` |
 | `onRaceStart(info)` | a rajtnál (GO); az `info` az `rc.race()` táblája |
 | `onFrame(dt)` | minden képkockában (a menükben is); `dt` = a képkocka ideje másodpercben |
 | `onLap(car, lap, lapTime)` | egy autó befejezte a `lap` sorszámú kört `lapTime` másodperc alatt |
@@ -88,6 +88,8 @@ Ezeket globális függvényként kell megadni. Mind elhagyható.
 | `onResume()` | (1.1) a verseny folytatódik a szünet után |
 | `onChat(name, text)` | (1.1) hálózati chatsor érkezett (a saját soraid is); `name` = a küldő, szerver- és játéksoroknál `""`. Csak olvasható |
 | `onCountdown(n)` | (1.1) a verseny visszaszámlálása, a számokkal és a sípszóval egy pillanatban: `n` = 3, 2, 1, és 0 a GO-nál |
+| `onProfile(event, name)` | (1.29) `event` = `"created"` (a játékosképernyőn új profil készült) vagy `"newchampionship"` (az „Új bajnokság” megerősítése után a profil elölről indul); `name` = a profil neve. A változás életbe lépése után fut; megszakított névbevitelnél vagy elutasított kérdésnél nincs esemény. Minden buildben megvan, azokban is, amelyekben az `rc.version` `"1.25"`; ellenőrzés: `rc.events and rc.events.onProfile` |
+| `onCareer()` | (1.30) megváltozott az aktuális profil vagy az `rc.career()` valamelyik értéke; képkockánként legfeljebb egyszer. Minden buildben megvan, mint az `onProfile` |
 
 A `car` az autó sorszáma, 1 .. `rc.race().cars`. A `results` helyezési sorrendű lista; minden eleme: `car`,
 `place`, `finished`, `time`, `bestLap` (hiányzik, ha nincs), `lap`, `name`.
@@ -98,8 +100,10 @@ A `car` az autó sorszáma, 1 .. `rc.race().cars`. A `results` helyezési sorren
 
 | Függvény | Visszaad |
 |---|---|
-| `rc.version` | az API verziója (`"1.27"`) |
+| `rc.version` | az API verziója: `"1.31"` az `RcCarsRe.exe`-ben, `"1.25"` a natív Direct3D 11 megjelenítő nélküli buildekben (Vulkan / VR, Linux). Ezekből hiányoznak az 1.26 és az 1.27 függvényei és eseményei, és az 1.28 eső- és hómezőinek többsége nem hat bennük; amit az 1.29, az 1.30 és az 1.31 hozott, az minden buildben megvan |
+| `rc.events` | (1.29) az exe által hívott események halmazként: `{onLoad = true, onLap = true, ...}`, a 6. fejezet játékmód-eseményeivel együtt. Amit nem hív, az `nil`, például a natív megjelenítő nélkül az `rc.events.onMenu3dFrame` |
 | `rc.modName` | a mod neve |
+| `rc.mods()` | (1.31) az összes mod listája, és hogy kell-e újraindítani a játékot (6b. fejezet, „Magát kikapcsoló mod”) |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = a HUD versenyórája másodpercben (a rajt előtt -1). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (az 1. játékos célba ért), `results` |
 | `rc.checkpoint(n)` | (1.18) a pálya `n`-edik checkpointja (1 = `cp_1`, a rajt-/célvonal; ugyanaz a szám, mint az `onCheckpoint` `index`-e) `{index, name, x, y, z, distance}` táblaként: `name` = a jelölő neve (`"cp_2"`), `x, y, z` = a helye ugyanabban a világkoordinátában, mint az `rc.car` autóié, `distance` = a pálya mentén mért távolság a `cp_1`-től, méterben. `nil` versenyen kívül, vagy ha a pályának nincs ilyen számú checkpointja; a számuk `rc.race().checkpoints`. A `checkpoints = false` játékmódban is megvannak, csak nem használja őket |
 | `rc.car(i)` | `{index, x, y, z, speed, gear, lap, lapTime, bestLap, raceTime, place, isPlayer, isAi, isGhost, player, finished, name}` vagy `nil`. `speed` km/h-ban; `player` = 1 / 2 egy játékos autójánál; `raceTime` = az autó ideje a rajt óta (megáll, amikor az autó célba ér); (1.8) `airTime` = másodpercek azóta, hogy az autó valamelyik kereke utoljára földet ért (a földön 0), `vy` = a függőleges sebessége m/s-ban (esés közben negatív); az ellenfeleknél mindkettő 0; (1.9) `dir` és `up` = az autó előre és felfelé mutató tengelye `{x, y, z}` alakban, `spin` = a szögsebessége rad/s-ban a világ tengelyei körül (az ellenfeleknél 0); (1.25) `trick` = `{active, pitch, roll, yaw}` egy játékos autójánál ezen a gépen: `active` = egyik kerék sem ér földet; a mostani levegőben töltött idő fordulatai (földetérés után az utolsóé, a következő elrugaszkodásig) teljes fordulatban, előjelesen, a test saját koordináta-rendszerében mért forgásából az elrugaszkodás óta: `pitch` + = az orra lefelé (előre szaltó), `roll` + = a teteje jobbra, `yaw` + = az orra jobbra; a többi autónál nullák |
@@ -624,10 +628,98 @@ end
 
 | Függvény | Leírás |
 |---|---|
-| `rc.registerMenu{id =, name =, onSelect =}` | gombot ad a főmenühöz, a Mods és a Credits közé. A `name` szöveg vagy nyelvi tábla; az `onSelect` a gomb megnyomásakor fut le. A menüben összesen két ilyen gombnak van hely (az összes modra együtt); a harmadik figyelmeztetéssel kimarad, a hívás `false` értéket ad. Ha van bejegyzés, a menü gombjai kicsit közelebb kerülnek egymáshoz |
+| `rc.registerMenu{id =, name =, screen =, onSelect =}` | gombot ad a főmenühöz, a Mods és a Credits közé, vagy (1.30) `screen = "championship"` esetén a bajnokság képernyőjéhez, ahol az összes modra együtt egy ilyen gombnak van hely. A régebbi exe-k figyelmen kívül hagyják a `screen` mezőt, és a főmenübe teszik a gombot. A `name` szöveg vagy nyelvi tábla; az `onSelect` a gomb megnyomásakor fut le. A főmenüben összesen két ilyen gombnak van hely (az összes modra együtt); a harmadik figyelmeztetéssel kimarad, a hívás `false` értéket ad. Ha van bejegyzés, a menü gombjai kicsit közelebb kerülnek egymáshoz |
 | `rc.startRace{track =, car =, laps =, mode =, paint =}` | Gyors versenyt indít a menükből. `track`: a játék tíz pályájának egyike (`"beach_1"` .. `"country_4"`, a megjelenített név, vagy 1 .. 10); `car`: 1 .. 3, `"Overkill"` / `"Buggy"` / `"Warhammer"`, vagy egy hozzáadott autó, illetve karosszéria azonosítója (alapértelmezés: a játékos autója); `laps`: a körök száma; `mode`: egy `rc.registerMode` hívással regisztrált játékmód azonosítója (alapértelmezés: sima verseny). `true`, ha az indítás sorba került (egy másodpercen belül megtörténik), különben `false` és az ok (verseny fut, hálózati játék, nincs kiválasztott játékos) (1.14) `paint`: az autó / karosszéria festése, 1-től, ahogy a Gyors verseny skinválasztója számozza (alapból a játékos saját választása). |
 | `rc.leaveRace()` | (1.14) elhagyja a versenyt, ahogy a szünetmenü *Kilépés* gombja (semmit nem ment), a következő frame elején; utána visszajön a menü (`onMenu`). Csak egyjátékos versenyben; `false`, ha nem ilyenben van |
 | `rc.addSpin(car, x, y, z)` | ennyivel változtatja az autó szögsebességét (rad/s a világ tengelyei körül), például hogy a játékos a levegőben forgathassa az autót. Csak saját fizikájú autóra (a játékosokéra), hálózati versenyben nem; `true`, ha megtörtént |
+
+### Modok menüoldalai és a bajnokság adatai (1.30)
+
+Az [útvonalpélda](examples/zz_pagetest/scripts/main.lua) a játék saját menüelemeit használja. Billentyűzettel,
+egérrel, görgővel és kontrollerrel is kezelhető. A HUD az oldal fölé rajzolható. A `Menu3d` kikapcsolva maradhat.
+
+- Az `rc.registerPage{id =, title =, items = {...}, buttons = {...}, onPress =, onSelect =, onChange =, onBack =}`
+  létrehozza vagy lecseréli a mod oldalát. Az azonosító 1–31 ASCII betűből, számjegyből, pontból, kötőjelből
+  vagy aláhúzásból állhat. Egy oldalon legfeljebb nyolc elem és nyolc gomb lehet, mindegyik külön `id`-vel.
+  A címek, feliratok és választási lehetőségek szövegek vagy nyelvi táblák lehetnek.
+- Az elemek mezői az `id`, a `type`, a `text` és az opcionális `disabled`. A `text` feliratot mutat.
+  A `choice` mezői a `values` (1–32 lehetőség) és a `value` (1-től számozva). A `slider` egész számokat használ
+  a `min`, `max`, `step`, `value` mezőkben, legfeljebb 1000 lépéssel. A maradék helyet egy `list` töltheti ki.
+  Legfeljebb hat oszlopa lehet, például `columns = {{text = "Pénz", width = 0.3, align = "right"}}`,
+  és 100 sora, például `rows = {{cells = {"150"}, color = 0xff6060}}`. A szélességek arányokat adnak meg.
+  Az igazítás `left`, `center` vagy `right`. Egy cella legfeljebb 63 karakteres egyszerű szöveg.
+  A sor RGB-színe elhagyható. A szövegek hossza a címekben, az oszlopcímekben, a választási lehetőségekben, valamint
+  a `choice` és a `slider` feliratában legfeljebb 63, az oldal gombjain 127, a `text` elemekben 255 karakter.
+  A korlátok túllépése Lua-hibát okoz.
+- Az `rc.registerMenu{id = "route", name = "Útvonal", screen = "championship", onSelect = function() rc.openPage("route") end}`
+  gombot ad a bajnokság képernyőjéhez. Itt a modok összesen egy helyen osztoznak. A főmenü két helye ettől
+  független. A `screen` elhagyásával a gomb a főmenübe kerül.
+- Az `rc.openPage(id)` a menü vagy egy másik oldal fölé nyitja az oldalt (legfeljebb nyolc különböző oldal).
+  Az `rc.closePage()` a mod legfelső oldalát zárja be. Az
+  `rc.messageBox{text = "...", yes = "Igen", no = "Nem", onAnswer = function(yes) ... end}` logikai értéket ad át.
+  A `no` nélkül egy gomb jelenik meg. A szöveg legfeljebb 255, a `yes` és a `no` legfeljebb 29 karakteres.
+  A képernyőváltás a függvény visszatérése után történik. Egyszerre egy
+  kérés lehet függőben. A hívások sikertelenség esetén `false` értéket adnak, például verseny vagy betöltés
+  közben, nyitott üzenetablaknál vagy ismeretlen oldal esetén.
+- Az `onPress(id)` gombnyomásra, a listán Enterre vagy dupla kattintásra fut. Az `onSelect(id, row)` a kijelölt
+  sor 1-től induló sorszámát adja át, az `onChange(id, value)` a választás sorszámát vagy a csúszka értékét.
+  Az OK, a Vissza és az Esc az `onBack()` függvényt hívja. Csak a `true` tartja nyitva az oldalt.
+  A szkript újratöltése vagy kikapcsolása bezárja az oldalait és az üzenetablakait.
+- Az `rc.updatePage(pageId, itemId, fields)` zárt oldalon is módosít egy elemet vagy gombot.
+  A mezők lehetnek például `{text = "..."}`, `{value = 2}`, `{disabled = true}`, `{rows = rows, selected = 4}`.
+  A frissítés lehetőség szerint megtartja a fókuszt és a görgetés helyét. Nem hívja az `onChange` vagy az
+  `onSelect` függvényt. A `selected` nélkül a kijelölés sorszáma megmarad, ha pedig a sor megszűnt, az utolsó sorra kerül.
+- Az `rc.career()` profil nélkül `nil`, egyébként a `name`, `cash` (pénz), `points` (pontok), `car` (1–3),
+  `cars[1..3]` és `places[1..10]` mezők másolata. Az autókhoz az `owned` logikai érték és a `booster`, `engine`,
+  `tires` szintje (0–3) tartozik. A legjobb bajnoki helyezésnél az 1 győzelem, a `nil` még nincs eredmény.
+  Profilváltáskor vagy adatváltozáskor az `onCareer()` képkockánként egyszer fut. Itt kérj új másolatot.
+  Az `onProfile` az új bajnokság megerősítését változatlan adatoknál is jelzi.
+
+### Magát kikapcsoló mod (1.31)
+
+Egy mod megnézheti a többi modot, és kikapcsolhatja magát, például ha csak egyedül működik:
+
+```lua
+local function reasonToStayOff()
+  local mods, needsRestart = rc.mods()
+  if needsRestart then
+    return {en = "Restart the game first.", hu = "Előbb indítsd újra a játékot."}
+  end
+  for _, mod in ipairs(mods) do
+    if mod.loaded and not mod.own then
+      return {en = "My mod does not run together with\n" .. mod.title .. ".",
+              hu = "A modom nem fut együtt ezzel:\n" .. mod.title .. "."}
+    end
+  end
+end
+
+function onLoad()
+  local reason = rc.disableSelf and reasonToStayOff()
+  if reason then
+    rc.disableSelf(reason)
+    return
+  end
+  -- itt indul a mod
+end
+```
+
+| Függvény | Mit csinál |
+|---|---|
+| `rc.mods()` | a `mods, needsRestart` értékeket adja vissza. `mods` = az összes mod a Modok képernyő sorrendjében, a legfelső az első, a szkript nélküliek is, mindegyik `{name, title, loaded, own}` alakban. `name` = a mappa neve, vagy az archívumé `.zip` nélkül, ahogy az `rc.modName`-ben; `title` = a `mod.ini` `Name` értéke, ha nincs, a `name`; `loaded` = `false`, ha a mod ki van kapcsolva; `own` = `true` a hívó modnál. `needsRestart` = `true`, ha a csak induláskor olvasott fájlok (`*.gm`, `RCCars.sb`, `Interface.sb`, `RaceTextures.sb`, `Splines\`) megváltoztak a játék indítása óta |
+| `rc.disableSelf(notice)` | kikapcsolja a hívó modot, ahogy a Modok képernyőn a kikapcsolás és az Alkalmaz, majd üzenetablakban megmutatja a `notice` szövegét (szöveg vagy nyelvi táblázat). `notice` nélkül nincs ablak |
+
+- Az `rc.mods()` minden híváskor újra beolvassa a listát. Az `onLoad`-ban és a menükben használd, ne minden képkockában.
+- Az `rc.disableSelf` után a futó függvény még végigfut. Ezután a mod szkriptjei bezárulnak: nem kapnak több
+  eseményt, és semmit sem rajzolnak.
+- A többi egy menüre vár: a mod bekerül az `RcCarsRe.ini` `ModsDisabled` listájába, a modok újratöltődnek, és megnyílik
+  az üzenet. Verseny közben és hálózati játékban ez a kilépésig vár, és a mod többi fájlja (képek, hangok) addig
+  használatban marad. A `ModOrder` és a többi mod nem változik.
+- A Modok képernyőn az Alkalmaz után a mod kapcsolója kikapcsolt állásban van, és a „Modok alkalmazva” helyett az üzenet
+  jelenik meg. Üzenet nélkül a „Modok alkalmazva” látszik.
+- Az üzenet legfeljebb 255 karakter, a többi lemarad. Az ablak nem tördeli a hosszú sorokat: törd meg őket `\n`-nel.
+  Három sor fér el.
+- A játékos a Modok képernyőn újra bekapcsolhatja a modot. Ekkor az `onLoad` lefut, és újra dönt.
+- Ha két mod egymást utasítja el, mindkettő kikapcsol, és az üzeneteik egymás után jelennek meg.
 
 ### Hozzáadott pályák (1.10)
 
@@ -848,6 +940,7 @@ semmi sem változik. Az RcCarsRe-Blender bővítmény megírja őket (`scripts\t
 - Idő: eseményhívásonként `LuaBudget` Lua utasítás. Az egy könyvtári híváson belüli hosszú munkát (például egy
   hatalmas `string.rep` vagy egy bonyolult minta) az utasításszámlálás nem méri; maradjanak egyszerűek a szkriptek.
 - A szkriptek soha nem írnak játékfájlt, modfájlt vagy játékosmentést; csak a mod beállítás- és statisztikafájlja íródik.
+  Az `rc.disableSelf` a modot az `RcCarsRe.ini` `ModsDisabled` listájához adja.
 
 ## 8. Hibakezelés
 
@@ -883,6 +976,8 @@ A `docs/modding/examples/` négy teljes modot tartalmaz. Másolj egy mappát a `
 - `zz_optstest`: a Beállítások oldal próbája: 25 opció (csúszkák, kapcsolók, választók) egy képernyőnél
   hosszabb oldalon (görgetősáv, egérgörgő, PgUp / PgDn); minden változást naplóz (`onOptionChanged`), az
   értékeket `rc.setting`-gel olvassa. Kiindulópont egy mod saját beállításaihoz.
+- `zz_pagetest`: a menüoldalak próbája (API 1.30): egy 100 soros lista, egy választó, egy csúszka, egy második oldal és
+  egy kérdés; a főmenüből vagy a bajnokság képernyőjéről nyílik, és minden változást naplóz.
 - `custom_track`: Blenderben készült saját pálya (sík terep, ellenőrzőpontok, rajt, gépi ellenfél, HDRI égbolt) és
   az útmutató a készítéséhez az RC Cars Track Editor addonnal; a README-je leírja, hogyan kell elkészíteni.
 

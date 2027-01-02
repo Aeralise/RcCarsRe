@@ -937,7 +937,7 @@ void d8DepthCopy(void)
 }
 
 /* the ruts: the cross-section's columns, metres outside the tread's floor (the first five: the shares of the floor's
- * half width; rutRim gives the raised edge there, the shader's own, nrdepthfx.h): the groove itself is drawn on the
+ * half width; s_rutRim gives the raised edge there, the shader's own, nrdepthfx.h): the groove itself is drawn on the
  * ground by the shader's ray march, the raised edge is geometry */
 #define RUT_OUT 6
 #define RUT_COLS (2 * RUT_OUT + 3)

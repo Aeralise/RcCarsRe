@@ -12,6 +12,9 @@ int gmrMessageBox(GMPGROUP *g, UINT_PTR text, UINT_PTR yes, UINT_PTR no, int yes
 /* (modern, 2026-12-10) the top screen is the message box asked with text 	ext (chat.c: the race's chat shows over
  * the network start's sync box) */
 int gmrMessageBoxTopIs(UINT_PTR text);
+/* Literal text, with the result delivered to the caller instead of sending 0x266 to the menu underneath.
+ * The result storage must outlive the box. 0 pending, 1 yes, -1 no, -2 dismissed externally. */
+GMPGROUP *gmrMessageBoxResult(const char *text, const char *yes, const char *no, int *result);
 /* (modern, 2026-12-10) the next gmrMessageBox is not drawn and makes no sound (its wait, answer and Esc stay) */
 void gmrMessageBoxHidden(void);
 GMPPROC gmrDialogHandler(GMPGROUP *g);  /* rebuild only (modern Lua onMenu): a dialog screen's handler, NULL */
@@ -96,6 +99,7 @@ int gmrCarsCommShow(GMPGROUP *g, int on);                                       
 /* modern, not in the original ([Mods] ModsMenu): the main menu's Mods screen (src\game\menumods.c) */
 int menuModsProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self);
 UINT_PTR menuModsLabel(void);       /* "Mods" in the game's language */
+int menuModsOpen(void);             /* the Mods screen is open, perhaps under its Settings page */
 int menuModsTestReenter(float dt);  /* test aid RCCARSRE_MODSTEST: the main menu opens the Mods screen again */
 /* modern, the Mods screen's per-mod Settings page of the Lua options (src\game\menumodopts.c) */
 int menuModOptsProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self);

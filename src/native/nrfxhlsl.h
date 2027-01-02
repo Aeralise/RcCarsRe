@@ -356,7 +356,7 @@ static const char s_fxPl[] =
     /* (modern Night) a head lamp with a shadow (plCol w: its index + 1) */
     "      if (plCol[k].w > 0.5 && sp > 0) sp *= lampShadow((uint)(plCol[k].w - 0.5), wp, n, sqrt(d2));\n"
     "      sum += plCol[k].rgb * (t * t * sp) * max(dot(n, Ln), plView.x);\n"
-    /* ([Graphics] Wetness; mtWN, mtWK: nrmathlsl.h) the lamp's reflection in the wet surface (GGX) */
+    /* ([Weather] Rain3D; mtWN, mtWK: nrmathlsl.h) the lamp's reflection in the wet surface (GGX) */
     "\n#ifdef PLWET\n"
     "      if (mtWK.x > 0) {\n"
     "        float3 V = normalize(i.wv), H = normalize(Ln + V); float a2 = mtWK.y * mtWK.y, nh = saturate(dot(mtWN, H));\n"

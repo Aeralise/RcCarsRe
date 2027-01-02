@@ -22,6 +22,7 @@
 #endif
 #include "luamod.h"
 #include "luafx.h"
+#include "moddisable.h"
 #include "gamepad.h"
 #include "plat.h"
 #include "race.h"
@@ -273,7 +274,7 @@ static void hitchFrame(int64_t a, int64_t d)
 /* (2026-12-13, the user: "A videók legyenek 30fps, menü 60fps, játék az meg korlátlan, de a játékos beállításától
  * függ": the intro video is paced at 30 fps and every screen but the race itself (menus, pause, results, loading)
  * at 60, so an uncapped GPU no longer burns thousands of frames a second on them; the race keeps FpsLimit as the
- * player set it. A lower FpsLimit is kept everywhere: the caps only lower the rate, never raise it.) */
+ * player set it. MenuFpsLimit (2027-01-02, GitHub issue 12) is that 60, off: as in the race. A lower FpsLimit is kept everywhere: the caps only lower the rate, never raise it.) */
 static int modernPaceLimit(void)
 {
     int cap, lim = g_modern.fpsLimit;           /* (0: none) */
@@ -285,10 +286,10 @@ static int modernPaceLimit(void)
         return lim;                             /* (a level loads: its frames do the work, no wait) */
 #endif
     else if (!top || top != gmRaceScreen())
-        cap = 60;                               /* a menu, the pause dialog, the results, loading */
+        cap = g_modern.menuFps;                 /* a menu, the pause dialog, the results, loading */
     else
         return lim;                             /* the race: the player's FpsLimit */
-    return lim > 0 && lim < cap ? lim : cap;
+    return lim > 0 && (lim < cap || cap <= 0) ? lim : cap;
 }
 
 static void modernPace(void)
@@ -491,6 +492,7 @@ void gmFrameTick(void)
     hotReloadFrame();                               /* (native renderer: [Mods] HotReload, src\modern\hotreload.c) */
 #endif
     luaModsFrame(g_gmp.dt);
+    modsDisableFrame();                             /* (modern Lua) a mod that disabled itself: the reload, its notice */
 #ifdef RC_NATIVE_RENDER
     menu3dFrame(g_gmp.dt);                          /* (native renderer: a mod's 3D menu scene, src\modern\menu3d.c) */
 #endif

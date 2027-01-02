@@ -275,7 +275,8 @@ void carSettingsLoad(void)
     cdtLoad();
     springsLoad();
     resistLoad();
-    /* (0x4f7660 .. 0x4f9c10 not rebuilt) the tail of 0x4f78d0: 0x404950(3, "XXX", "momentFloorBackABS", 0x14c54c4),
+    /* (0x4f7660 is in racers.c, 0x4f9c10 in carshadow.c and carenv.c) the tail of 0x4f78d0:
+     * 0x404950(3, "XXX", "momentFloorBackABS", 0x14c54c4),
      * a float slider (Settings\XXX.ini: 30 of 1 .. 100 over 0.01 .. 1 -> 0.30) */
     setGetFloat("XXX", "momentFloorBackABS", &g_momentFloorBackABS);
     for (i = 0; i < 3; i++)

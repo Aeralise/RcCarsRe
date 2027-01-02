@@ -34,5 +34,5 @@ if not exist out\native64\lua54.lib (
     lib /nologo /OUT:out\native64\lua54.lib out\native64\lua\*.obj || exit /b 1
 )
 rc /nologo /i res /fo out\native64\rccars.res res\rccars.rc || exit /b 1
-cl %CFLAGS% /Fo:out\native64\ /Fe:"%OUTEXE%" %SRC% out\native64\lua54.lib out\native64\rccars.res /link /SUBSYSTEM:WINDOWS /MACHINE:X64 /MAP:out\RcCarsRe.map user32.lib gdi32.lib advapi32.lib ole32.lib oleaut32.lib strmiids.lib winmm.lib d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib dsound.lib windowscodecs.lib mfplat.lib mfreadwrite.lib mfuuid.lib dinput8.lib xinput.lib hid.lib setupapi.lib %XRLIB%\lib\openxr_loader.lib delayimp.lib /DELAYLOAD:openxr_loader.dll || exit /b 1
+cl %CFLAGS% /Fo:out\native64\ /Fe:"%OUTEXE%" %SRC% out\native64\lua54.lib out\native64\rccars.res /link /SUBSYSTEM:WINDOWS /MACHINE:X64 /MAP:out\RcCarsRe.map user32.lib gdi32.lib advapi32.lib ole32.lib oleaut32.lib strmiids.lib winmm.lib d3d11.lib dxgi.lib d3dcompiler.lib dxguid.lib dsound.lib windowscodecs.lib mfplat.lib mfreadwrite.lib mfuuid.lib dinput8.lib xinput.lib hid.lib setupapi.lib winhttp.lib shell32.lib %XRLIB%\lib\openxr_loader.lib delayimp.lib /DELAYLOAD:openxr_loader.dll || exit /b 1
 echo built %OUTEXE% (x64, native Direct3D 11 renderer)

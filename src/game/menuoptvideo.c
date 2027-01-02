@@ -17,7 +17,7 @@
  *
  * Both pages write the settings when they go and then derive the quality switches (0x4acec0); the configuration
  * reaches Saves\RCCars.crs at the exit (cfg.c). Rebuild: the resolution, the colour depth, Run in window and Triple
- * buffer are stored only - the rebuilt renderer keeps the game resolution of RcCarsRe.ini [Modern] in its own window
+ * buffer are stored only - the rebuilt renderer keeps the game resolution of RcCarsRe.ini [Display] in its own window
  * (rhw.c lists the display's modes after it for this page). */
 #include <stdio.h>
 #include <string.h>

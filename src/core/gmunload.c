@@ -2,7 +2,7 @@
  * scene, the sounds and the map's textures, and finally does what the mode asks: 1 back to the console, 2 / 3 the
  * game's own continuation (hooks 0xf / 0x10: the main menu, or the menu of the mode that raced), 4 quit the game.
  * The game's hooks (gmMapEvent 0x4dfc10): 10 at the start, 0xb (its own steps) and 0xc while drawing, 0xe at the
- * end. The scripts' and the sounds' steps come with those parts. */
+ * end. */
 #include "gm.h"
 #include "gmp.h"
 #include "tex.h"
@@ -58,7 +58,7 @@ static int gunlProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *se
             sceneClear(g_scene);
             gmcFreeLevelScripts();
             break;
-        case 5:                     /* the map's sounds (0x496080) come with the sound */
+        case 5:                     /* the map's sounds (0x496080): not rebuilt, the files stay loaded (snd.c) */
             break;
         case 6:                     /* the map's textures (not those of the database, nor the manual ones) */
             for (i = 0; (t = texGetByIndex(i)) != NULL; i++)

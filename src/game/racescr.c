@@ -257,9 +257,8 @@ int raceScreenProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *sel
             racePauseQuick(1);
         break;
     case GMP_INIT_DIALOG:                       /* the map's track ready, the race on (0x83 {0, 3}); the scene
-                                                 * '&SCN' into the group and shown (it draws the views); the race
-                                                 * widgets (cockpits, map racers, chat) and their layout (0x4ca8d0)
-                                                 * come with the race */
+                                                 * '&SCN' into the group and shown (it draws the views), then the
+                                                 * race widgets (0x4ca8d0: cockpits, map racers, chat) */
         musicPlay(1, 0, soundStyle());
         s_frame = 0;
         if (g_sceneAddr) {
@@ -288,7 +287,7 @@ int raceScreenProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *sel
             gmpShowAddress(g_mapRacer2, 1);
         }
         if (g_chatRace) {                       /* the chat '&CHA' 0x2719; interim for the race reset broadcast
-                                                 * 0x27e (not rebuilt): the widget alone gets it, so the last
+                                                 * 0x27e, not sent here: the widget alone gets it, so the last
                                                  * race's lines are gone */
             gmpGroupAdd(g, g_chatRace);
             gmpShowAddress(g_chatRace, 1);

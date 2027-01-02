@@ -4,7 +4,7 @@
  * screen comes to the top (message 0x267 to the group, then 0x269 after 0.5 s) and passes the rest to the
  * engine's dialog procedure (0x48eae0: keyboard focus, then gmpGroupDefProc). Header (0x4de840) and button
  * (0x4de9b0) helpers build the usual screen parts; light beams wander over the background (0x4deee0). Every screen
- * starts the menus' music (src\sound\music.c); the interface sounds come with the sound effects. */
+ * starts the menus' music (src\sound\music.c); the interface sounds are gmrPlaySound's (gmr.c). */
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>

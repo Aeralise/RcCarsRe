@@ -58,6 +58,10 @@ Nem kell hozzá saját szerverünk: egy játékos hostol, a többiek a host inte
    fut, a Discord elindítja (ehhez az RcCarsRe bejegyzi az indítóparancsát a
    `HKCU\Software\Classes\discord-<DiscordAppId>` kulcsba). Az "Ask to join" kérést azonnal elfogadja
    (`NetDiscordAutoAccept=1`); `0` esetén Igen / Nem kérdést kapsz a váróteremben.
+5. **Internetes lista.** A Csatlakozás képernyő az internetes lista játékait is mutatja (0.4.2), a lista itt van:
+   <https://frankhun88453.github.io/RcCarsRe/>. A sajátod kitételéhez írd be a váróterem chatjébe: `/list`. A cím a vágólapra kerül, és a böngészőben
+   megnyílik az oldal; ott illeszd be hozzászólásként (ingyenes GitHub-fiók kell). Ezzel az IP-címed nyilvános lesz.
+   A játék a bezárása után egy idővel magától lekerül. Részletek: [serverlist.md](serverlist.md).
 
 A Discord által a barátaidnak átadott csatlakozási kulcs tartalmazza az internetes (vagy helyi) címedet és portodat -
 csak azok látják, akiket beengedsz. A Windows egyszer megkérdezheti, használhatja-e az RcCarsRe a hálózatot: engedd
@@ -115,6 +119,7 @@ A chatbe `/`-rel írd őket. A host a -dev konzolba `/` nélkül is írhatja.
 | `/mode [id]` | host | a következő verseny játékmódja, amit egy mod ad (pl. `/mode zombies`); `/mode` felsorolja őket, `/mode race` a sima verseny. Csak a lobbiban; a mod minden játékosnál kell |
 | `/votekick <név vagy #n> [ok]`, `/votemap <pálya>`, `/voterestart` | mindenki | szavazás indítása (a votekickhez `NetVoteKickMin` játékos kell, a hosttal együtt; a célpont nem szavazhat) |
 | `/yes`, `/no` (versenyben **F1** / **F2**) | mindenki | válasz a szavazásra |
+| `/list` | host | kimásolja a címet és megnyitja az internetes lista oldalát |
 | `/cancelvote` | host | lezárja a szavazást |
 
 A szavazás a játékosok több mint felével megy át (az indító igennek számít); `NetVoteTime` másodperc után lejár;
@@ -159,6 +164,7 @@ kirúgást / kitiltást és a játék kezdetét / végét időponttal a `Logs\ch
 | `ChatKey` | Z | a verseny chat-billentyűje (betű, szám, F1 .. F12, Enter, Tab) |
 | `NetCarChoice` | 1 | a Car setup oldalon autó és alkatrészek választhatók (0 = az eredeti: csak a skin) |
 | `NetUPnP` | 1 | a host UPnP-vel megnyitja a portját a routeren |
+| `NetServerList` | 1 | a Csatlakozás az internetes lista játékait is mutatja; 0: csak a saját hálózatodat |
 | `NetDiscordJoin` | 1 | Join / Ask to join a Discordon át (kell hozzá `Discord=1`) |
 | `NetDiscordAutoAccept` | 1 | az "Ask to join" azonnali elfogadása (0 = Igen / Nem kérdés) |
 

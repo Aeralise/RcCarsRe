@@ -15,6 +15,9 @@
 #include "font.h"
 #include "gamefont.h"
 #include "modern.h"
+
+unsigned langCodePage(void);        /* lang.c */
+
 #ifndef _WIN32
 /* (Linux) the characters through stb_truetype (third_party\stb_headers, public domain / MIT) instead of GDI: the
  * regular/bold font file from fontconfig (`fc-match`), else <exe folder>\fonts\<name>[ Bold].ttf; the game's bytes

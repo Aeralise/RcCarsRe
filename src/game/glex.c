@@ -1093,7 +1093,7 @@ static void glexCamera(float dt)
 /* ---- GLEX's messages (interim: passed by race.c, mapevent.c, cockpit.c) ---- */
 
 /* @ 0x4e0a80 messages 0x6b (GMP_INIT_MAP: the block flag 8), 0x6d (GMP_INIT: 0x10), each running the entries;
- * 0x6c (GMP_TERM_MAP): the script stops. (The network modes' parts are not rebuilt.) */
+ * 0x6c (GMP_TERM_MAP): the script stops. */
 void raceScriptMsg(int msg)
 {
     switch (msg) {

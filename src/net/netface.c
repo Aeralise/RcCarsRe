@@ -23,7 +23,6 @@
 #include "gamefont.h"
 #include "netface.h"
 
-unsigned langCodePage(void);        /* lang.c */
 
 #define SIDE 96
 #define BYTES (SIDE * SIDE * 3)
@@ -56,6 +55,36 @@ int netFaceName(char *utf8, int size)
     ok = steamProfile(utf8, size, &px, &w, &h);
     memFree(px);
     return ok;
+}
+
+/* a Cyrillic letter in Latin ones (the fonts of a game that is not Russian have none: such a name was blank), "" none */
+static const char *latinOf(const char *u)
+{
+    static const char *const big[32] = {"A", "B", "V", "G", "D", "E", "Zh", "Z", "I", "Y", "K", "L", "M", "N", "O", "P", "R", "S", "T",
+                                        "U", "F", "H", "C", "Ch", "Sh", "Sch", "", "Y", "", "E", "Yu", "Ya"};
+    static const char *const small_[32] = {"a", "b", "v", "g", "d", "e", "zh", "z", "i", "y", "k", "l", "m", "n", "o", "p", "r", "s", "t",
+                                           "u", "f", "h", "c", "ch", "sh", "sch", "", "y", "", "e", "yu", "ya"};
+    const unsigned char *s = (const unsigned char *)u;
+    unsigned c = (s[0] & 0xe0) == 0xc0 ? (s[0] & 0x1fu) << 6 | (s[1] & 0x3fu) : 0;
+    if (c >= 0x410 && c < 0x430)
+        return big[c - 0x410];
+    if (c >= 0x430 && c < 0x450)
+        return small_[c - 0x430];
+    switch (c) {
+    case 0x401: return "Yo";
+    case 0x451: return "yo";
+    case 0x404: return "Ye";
+    case 0x454: return "ye";
+    case 0x406: return "I";
+    case 0x456: return "i";
+    case 0x407: return "Yi";
+    case 0x457: return "yi";
+    case 0x40e: return "U";
+    case 0x45e: return "u";
+    case 0x490: return "G";
+    case 0x491: return "g";
+    }
+    return "";
 }
 
 /* a letter's place in the game's font: the letter, else (the English fonts have no accents) its plain one, 0 none */
@@ -93,7 +122,14 @@ int netFaceShown(const char *utf8, char *out, int size)
             break;
         /* (what the game's fonts cannot show is left out; '%' too: names go through the text formats) */
         c = glyphOf(u);
-        if (!c || c == '%' || (c == ' ' && (!n || out[n - 1] == ' ')))
+        if (!c) {
+            const char *l = latinOf(u);
+            letters += *l != 0;
+            while (*l && n < size - 1)
+                out[n++] = *l++;
+            continue;
+        }
+        if (c == '%' || (c == ' ' && (!n || out[n - 1] == ' ')))
             continue;
         letters += c != ' ' && c != '?';
         out[n++] = c;
@@ -102,6 +138,33 @@ int netFaceShown(const char *utf8, char *out, int size)
         n--;
     out[n] = 0;
     return letters > 0;
+}
+
+int netFaceShownCp(unsigned cp, const char *in, char *out, int size)
+{
+    char u[0x80];
+    return platCpToUtf8(cp, in, u, sizeof(u)) > 0 && netFaceShown(u, out, size);
+}
+
+void netFaceText(unsigned cp, const char *in, int n, char *out, int size)
+{
+    int i, k = 0;
+    for (i = 0; i < n && in[i] && k < size - 1; i++) {
+        char one[2], u[8], c = in[i];
+        const char *l = "";
+        one[0] = c, one[1] = 0;
+        if ((unsigned char)c >= 0x80) {
+            if (platCpToUtf8(cp, one, u, sizeof(u)) <= 0)
+                continue;
+            if (!(c = glyphOf(u)))
+                l = latinOf(u);
+        }
+        if (c)
+            out[k++] = c;
+        while (*l && k < size - 1)
+            out[k++] = *l++;
+    }
+    out[k] = 0;
 }
 
 /* a picture's part (w x h of rows of pitch bytes, B G R A) on SIDE x SIDE, each pixel the mean of what it covers */

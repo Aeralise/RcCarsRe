@@ -10,7 +10,7 @@ oraz przechowywać własne ustawienia i statystyki. Skrypty nie mogą zmieniać 
 wyjątkiem: skrypt trybu gry (rozdział 6, API 1.4) prowadzi zasady własnych wyścigów (na razie w grze jednoosobowej).
 
 Językiem jest [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, licencja MIT, zob.
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ta strona opisuje wersję API **1.27** (`RcCarsRe.exe`). Exe w wersji 0.4.0
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ta strona opisuje wersję API **1.31** (`RcCarsRe.exe`). Exe w wersji 0.4.0
 działa tylko na Direct3D 11, bez VR (OpenXR) i Vulkana: uwagi o VR poniżej dotyczą tylko kompilacji z VR.
 
 ## 1. Przegląd
@@ -63,7 +63,7 @@ Zdefiniuj je jako funkcje globalne. Wszystkie są opcjonalne.
 | Zdarzenie | Kiedy |
 |---|---|
 | `onLoad()` | po załadowaniu skryptów wejściowych moda |
-| `onMenu(name)` | zmienił się górny ekran: `main`, `options`, `quickrace`, `multiplayer`, `twoplayers`, `twosetup`, `players`, `newplayer`, `credits`, `ghost`, `garage`, `championship`, `champwin`, `mods`, `modsettings`, `pause`, `lobby`, `nethost`, `netjoin`, `race`, `results`, `none`, `other` |
+| `onMenu(name)` | zmienił się górny ekran: `main`, `options`, `quickrace`, `multiplayer`, `twoplayers`, `twosetup`, `players`, `newplayer`, `credits`, `ghost`, `garage`, `championship`, `champwin`, `mods`, `modsettings`, `modpage`, `pause`, `lobby`, `nethost`, `netjoin`, `race`, `results`, `none`, `other` |
 | `onRaceStart(info)` | na starcie (GO); `info` to tabela `rc.race()` |
 | `onFrame(dt)` | w każdej klatce (także w menu); `dt` = czas klatki w sekundach |
 | `onLap(car, lap, lapTime)` | samochód ukończył okrążenie numer `lap` w `lapTime` sekund |
@@ -85,6 +85,8 @@ Zdefiniuj je jako funkcje globalne. Wszystkie są opcjonalne.
 | `onResume()` | (1.1) wyścig toczy się dalej po pauzie |
 | `onChat(name, text)` | (1.1) przyszedł wiersz czatu sieciowego (także twoje własne); `name` = nadawca, `""` dla wierszy serwera i gry. Tylko do odczytu |
 | `onCountdown(n)` | (1.1) odliczanie wyścigu, w tej samej chwili co cyfry i sygnały: `n` = 3, 2, 1 oraz 0 przy GO |
+| `onProfile(event, name)` | (1.29) `event` = `"created"` (na ekranie graczy utworzono nowy profil) lub `"newchampionship"` (potwierdzono „Nowe mistrzostwa” i profil zaczyna od nowa); `name` = nazwa profilu. Po wejściu zmiany w życie; anulowanie nazwy lub odmowa w pytaniu nie daje zdarzenia. Jest w każdej kompilacji, także w tych, w których `rc.version` to `"1.25"`; sprawdzenie: `rc.events and rc.events.onProfile` |
+| `onCareer()` | (1.30) zmienił się bieżący profil lub któraś z wartości `rc.career()`; najwyżej raz na klatkę. Jest w każdej kompilacji, jak `onProfile` |
 
 `car` to numer samochodu, 1 .. `rc.race().cars`. `results` to lista w kolejności miejsc; każdy element ma `car`,
 `place`, `finished`, `time`, `bestLap` (brak, jeśli nie było), `lap`, `name`.
@@ -95,8 +97,10 @@ Zdefiniuj je jako funkcje globalne. Wszystkie są opcjonalne.
 
 | Funkcja | Zwraca |
 |---|---|
-| `rc.version` | wersja API (`"1.27"`) |
+| `rc.version` | wersja API: `"1.31"` w `RcCarsRe.exe`, `"1.25"` w kompilacjach bez natywnego renderera Direct3D 11 (Vulkan / VR, Linux). Brakuje w nich funkcji i zdarzeń z 1.26 i 1.27, a większość pól deszczu i śniegu z 1.28 nic tam nie zmienia; to, co dodały 1.29, 1.30 i 1.31, jest w każdej kompilacji |
+| `rc.events` | (1.29) zdarzenia, które to exe wywołuje, jako zbiór: `{onLoad = true, onLap = true, ...}`, razem ze zdarzeniami trybów gry z rozdziału 6. Zdarzenie, którego nie wywołuje, to `nil`, np. `rc.events.onMenu3dFrame` bez natywnego renderera |
 | `rc.modName` | nazwa moda |
+| `rc.mods()` | (1.31) lista wszystkich modów oraz informacja, czy gra wymaga ponownego uruchomienia (rozdział 6b, „Mod, który sam się wyłącza”) |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = zegar wyścigu z HUD w sekundach (-1 przed startem). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (gracz 1 dojechał), `results` |
 | `rc.checkpoint(n)` | (1.18) punkt kontrolny `n` trasy (1 = `cp_1`, linia startu/mety; ten sam numer co `index` w `onCheckpoint`) jako `{index, name, x, y, z, distance}`: `name` = nazwa znacznika (`"cp_2"`), `x, y, z` = jego miejsce w tych samych współrzędnych świata co w `rc.car`, `distance` = metry wzdłuż trasy od `cp_1`. `nil` poza wyścigiem lub dla numeru, którego trasa nie ma; ich liczba to `rc.race().checkpoints`. Tryb gry z `checkpoints = false` też je ma, tylko ich nie używa |
 | `rc.car(i)` | `{index, x, y, z, speed, gear, lap, lapTime, bestLap, raceTime, place, isPlayer, isAi, isGhost, player, finished, name}` lub `nil`. `speed` w km/h; `player` = 1 / 2 dla samochodu gracza; `raceTime` = czas samochodu od startu (zatrzymuje się na mecie); (1.8) `airTime` = sekundy od chwili, gdy koło samochodu ostatnio dotykało ziemi (na ziemi 0), `vy` = prędkość pionowa w m/s (ujemna podczas spadania); u przeciwników oba wynoszą 0; (1.9) `dir` i `up` = osie samochodu do przodu i w górę jako `{x, y, z}`, `spin` = jego prędkość kątowa w rad/s wokół osi świata (u przeciwników 0); (1.25) `trick` = `{active, pitch, roll, yaw}` samochodu gracza na tym PC: `active` = żadne koło nie dotyka ziemi; obroty bieżącego lotu (po dotknięciu ziemi — ostatniego, do następnego oderwania) w pełnych obrotach, ze znakiem, liczone z obrotu nadwozia w jego własnym układzie od oderwania: `pitch` + = przód w dół (salto w przód), `roll` + = góra w prawo, `yaw` + = przód w prawo; zera dla pozostałych samochodów |
@@ -616,10 +620,95 @@ end
 
 | Funkcja | Opis |
 |---|---|
-| `rc.registerMenu{id =, name =, onSelect =}` | dodaje przycisk do menu głównego, między Mods a Credits. `name` to tekst lub tabela językowa; `onSelect` uruchamia się po naciśnięciu przycisku. W menu jest miejsce łącznie na dwa takie przyciski (dla wszystkich modów); trzeci jest pomijany z ostrzeżeniem, a wywołanie zwraca `false`. Gdy jest pozycja, przyciski menu są nieco bliżej siebie |
+| `rc.registerMenu{id =, name =, screen =, onSelect =}` | dodaje przycisk do menu głównego, między Mods a Credits, albo (1.30) z `screen = "championship"` na ekranie mistrzostw, gdzie jest miejsce na jeden taki przycisk dla wszystkich modów. Starsze exe pomijają `screen` i dodają przycisk do menu głównego. `name` to tekst lub tabela językowa; `onSelect` uruchamia się po naciśnięciu przycisku. W menu głównym jest miejsce łącznie na dwa takie przyciski (dla wszystkich modów); trzeci jest pomijany z ostrzeżeniem, a wywołanie zwraca `false`. Gdy jest pozycja, przyciski menu są nieco bliżej siebie |
 | `rc.startRace{track =, car =, laps =, mode =, paint =}` | uruchamia Szybki wyścig z menu. `track`: jedna z dziesięciu tras gry (`"beach_1"` .. `"country_4"`, wyświetlana nazwa lub 1 .. 10); `car`: 1 .. 3, `"Overkill"` / `"Buggy"` / `"Warhammer"` albo identyfikator dodanego samochodu lub karoserii (domyślnie: samochód gracza); `laps`: liczba okrążeń; `mode`: identyfikator trybu zarejestrowanego przez `rc.registerMode` (domyślnie: zwykły wyścig). Zwraca `true`, gdy start trafił do kolejki (następuje w ciągu sekundy), w przeciwnym razie `false` i powód (trwa wyścig, gra sieciowa, nie wybrano gracza) (1.14) `paint`: lakier samochodu / karoserii, od 1, tak jak liczy go wybór skórki Szybkiego wyścigu (domyślnie: wybór gracza). |
 | `rc.leaveRace()` | (1.14) opuszcza wyścig tak jak *Wyjście* w menu pauzy (nic nie jest zapisywane), na początku następnej klatki; potem wraca menu (`onMenu`). Tylko wyścigi jednego gracza; `false`, gdy nie w takim wyścigu |
 | `rc.addSpin(car, x, y, z)` | zmienia prędkość kątową samochodu o tę wartość (rad/s wokół osi świata), np. żeby gracz mógł obracać samochód w powietrzu. Tylko dla samochodu z własną fizyką (samochody graczy), nie w wyścigu sieciowym; zwraca `true`, gdy wykonano |
+
+### Strony modów i dane kariery (1.30)
+
+[Przykładowa trasa](examples/zz_pagetest/scripts/main.lua) korzysta z elementów menu gry. Działają klawiatura,
+mysz, kółko i pad. Można rysować HUD nad stroną. Opcja `Menu3d` może pozostać wyłączona.
+
+- `rc.registerPage{id =, title =, items = {...}, buttons = {...}, onPress =, onSelect =, onChange =, onBack =}`
+  tworzy lub zastępuje stronę danego moda. Identyfikator zawiera od 1 do 31 liter ASCII, cyfr, kropek, myślników
+  lub podkreśleń. Elementy i przyciski jednej strony muszą mieć różne `id`. Limit wynosi osiem elementów
+  i osiem przycisków. Tytuły, etykiety i opcje mogą być napisami lub tabelami językowymi.
+- Elementy mają pola `id`, `type`, `text` i opcjonalnie `disabled`. Typ `text` wyświetla napis, `choice` ma
+  `values` (1–32 opcje) i `value` (indeks od 1), a `slider` ma całkowite `min`, `max`, `step`, `value`
+  i najwyżej 1000 kroków. Jedna lista `list` zajmuje resztę miejsca. Ma do sześciu kolumn
+  `columns = {{text = "Kasa", width = 0.3, align = "right"}}` i 100 wierszy
+  `rows = {{cells = {"150"}, color = 0xff6060}}`. Szerokości są względne, wyrównanie to `left`, `center`
+  lub `right`. Komórki to zwykłe napisy do 63 znaków. Kolor RGB jest opcjonalny. Tytuły, nagłówki kolumn, opcje wyboru
+  oraz etykiety `choice` i `slider` mają najwyżej 63 znaki, przyciski strony 127, a elementy `text` 255. Przekroczenie
+  limitu powoduje błąd Lua.
+- `rc.registerMenu{id = "route", name = "Trasa", screen = "championship", onSelect = function() rc.openPage("route") end}`
+  dodaje przycisk w mistrzostwach. Wszystkie mody mają tam jedno wspólne miejsce, niezależne od dwóch miejsc
+  w menu głównym. Bez `screen` przycisk trafia do menu głównego.
+- `rc.openPage(id)` otwiera stronę nad menu lub inną stroną (do ośmiu różnych stron). `rc.closePage()` zamyka
+  wierzchnią stronę tego moda. `rc.messageBox{text = "...", yes = "Tak", no = "Nie", onAnswer = function(yes) ... end}`
+  przekazuje wynik logiczny. Pomiń `no`, aby pokazać jeden przycisk. Tekst ma najwyżej 255 znaków, a `yes` i `no` po 29.
+  Zmiany ekranu następują po powrocie z funkcji.
+  Można zlecić jedną naraz. Wywołania zwracają `false`, gdy są niedostępne, np. podczas wyścigu, ładowania,
+  otwartego okna komunikatu lub dla nieznanej strony.
+- `onPress(id)` obsługuje przycisk, Enter lub podwójne kliknięcie wiersza. `onSelect(id, row)` podaje numer
+  nowego wiersza od 1. `onChange(id, value)` podaje indeks opcji lub wartość suwaka. OK, Wstecz i Esc wywołują
+  `onBack()`. Tylko `true` zatrzymuje stronę. Przeładowanie lub wyłączenie skryptu zamyka jego strony i okna.
+- `rc.updatePage(pageId, itemId, fields)` aktualizuje element albo przycisk również na zamkniętej stronie.
+  Przykładowe pola to `{text = "..."}`, `{value = 2}`, `{disabled = true}`, `{rows = rows, selected = 4}`.
+  Aktualizacja zachowuje fokus i przewinięcie, jeśli to możliwe, i nie wywołuje `onChange` ani `onSelect`.
+  Bez `selected` wybrany pozostaje ten sam numer wiersza lub ostatni dostępny wiersz.
+- `rc.career()` zwraca `nil` bez profilu albo kopię pól `name`, `cash` (gotówka), `points` (punkty), `car` (1–3),
+  `cars[1..3]` i `places[1..10]`. Samochód ma pole logiczne `owned` oraz poziomy `booster`, `engine`, `tires` (0–3).
+  Miejsce to najlepszy wynik w mistrzostwach, 1 oznacza zwycięstwo, a `nil` brak startu. Po zmianie profilu lub
+  danych `onCareer()` uruchamia się raz na klatkę ze zmianami. Odczytaj wtedy nową kopię. `onProfile` osobno
+  zgłasza potwierdzenie nowych mistrzostw, również przy niezmienionych danych.
+
+### Mod, który sam się wyłącza (1.31)
+
+Mod może sprawdzić pozostałe mody i sam się wyłączyć, na przykład gdy działa tylko samodzielnie:
+
+```lua
+local function reasonToStayOff()
+  local mods, needsRestart = rc.mods()
+  if needsRestart then
+    return {en = "Restart the game first.", pl = "Najpierw uruchom grę ponownie."}
+  end
+  for _, mod in ipairs(mods) do
+    if mod.loaded and not mod.own then
+      return {en = "My mod does not run together with\n" .. mod.title .. ".",
+              pl = "Mój mod nie działa razem z modem\n" .. mod.title .. "."}
+    end
+  end
+end
+
+function onLoad()
+  local reason = rc.disableSelf and reasonToStayOff()
+  if reason then
+    rc.disableSelf(reason)
+    return
+  end
+  -- tutaj zaczyna się mod
+end
+```
+
+| Funkcja | Działanie |
+|---|---|
+| `rc.mods()` | zwraca `mods, needsRestart`. `mods` = wszystkie mody w kolejności z ekranu Mody, od góry, także te bez skryptów, każdy jako `{name, title, loaded, own}`. `name` = nazwa folderu lub archiwum bez `.zip`, jak w `rc.modName`; `title` = `Name` z jego `mod.ini`, a gdy go brak, `name`; `loaded` = `false` dla wyłączonego moda; `own` = `true` dla moda, który wywołuje funkcję. `needsRestart` = `true`, gdy pliki czytane tylko przy starcie (`*.gm`, `RCCars.sb`, `Interface.sb`, `RaceTextures.sb`, `Splines\`) zmieniły się od uruchomienia gry |
+| `rc.disableSelf(notice)` | wyłącza moda, który ją wywołuje, tak jak wyłączenie i Zastosuj na ekranie Mody, a potem pokazuje `notice` (tekst lub tabelę języków) w oknie komunikatu. Bez `notice` nie ma okna |
+
+- `rc.mods()` czyta listę od nowa przy każdym wywołaniu. Używaj jej w `onLoad` i w menu, nie w każdej klatce.
+- Po `rc.disableSelf` bieżąca funkcja wykonuje się jeszcze do końca. Potem skrypty moda są zamykane: nie dostają
+  kolejnych zdarzeń i niczego nie rysują.
+- Reszta czeka na menu: mod trafia do `ModsDisabled` w `RcCarsRe.ini`, mody są ładowane ponownie i otwiera się
+  komunikat. W trakcie wyścigu i w grze sieciowej czeka to do wyjścia, a pozostałe pliki moda (obrazy, dźwięki) są do
+  tego czasu w użyciu. `ModOrder` i pozostałe mody się nie zmieniają.
+- Po Zastosuj na ekranie Mody przełącznik moda jest wyłączony, a komunikat zastępuje „Mody zastosowane”. Bez
+  komunikatu pojawia się „Mody zastosowane”.
+- Komunikat ma najwyżej 255 znaków, reszta jest obcinana. Okno nie zawija długich wierszy: dziel je przez `\n`.
+  Mieszczą się trzy wiersze.
+- Gracz może ponownie włączyć moda na ekranie Mody. Wtedy `onLoad` uruchamia się i decyduje od nowa.
+- Dwa mody, które odrzucają się nawzajem, zostają oba wyłączone, a ich komunikaty pojawiają się jeden po drugim.
 
 ### Dodane trasy (1.10)
 
@@ -837,7 +926,7 @@ Dodatek RcCarsRe-Blender zapisuje je sam (`scripts\track_<poziom>.lua`, `scripts
 - Czas: `LuaBudget` instrukcji Lua na wywołanie zdarzenia. Długiej pracy wewnątrz jednego wywołania biblioteki (np.
   ogromne `string.rep` albo złożony wzorzec) licznik instrukcji nie mierzy; pisz proste skrypty.
 - Skrypty nigdy nie zapisują plików gry, plików modów ani zapisów graczy; zapisywane są tylko pliki ustawień i
-  statystyk moda.
+  statystyk moda. `rc.disableSelf` dopisuje moda do `ModsDisabled` w `RcCarsRe.ini`.
 
 ## 8. Obsługa błędów
 
@@ -872,6 +961,8 @@ Dodatek RcCarsRe-Blender zapisuje je sam (`scripts\track_<poziom>.lua`, `scripts
 - `zz_optstest`: test strony Ustawień: 25 opcji (suwaki, przełączniki, wybory) na stronie dłuższej niż
   ekran (pasek przewijania, kółko, PgUp / PgDn); zapisuje każdą zmianę w logu (`onOptionChanged`) i czyta
   wartości przez `rc.setting`. Punkt wyjścia dla własnych opcji moda.
+- `zz_pagetest`: test stron w menu (API 1.30): lista 100 wierszy, wybór, suwak, druga strona i pytanie, otwierany
+  z menu głównego lub z ekranu mistrzostw; zapisuje każdą zmianę w logu.
 - `custom_track`: własna trasa zrobiona w Blenderze (płaski teren, punkty kontrolne, start, przeciwnik SI, niebo
   HDRI) i poradnik, jak ją zrobić dodatkiem RC Cars Track Editor; jej README mówi, jak ją zbudować.
 

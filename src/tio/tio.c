@@ -5,7 +5,8 @@
  * them. One handle is current (tioSetHandle); the default handle (0x70d638) also carries the error / warning
  * callbacks. Rebuilt here: the handles, the C-stream and memory procedures, opening files (packs first when
  * reading, 0x41e0a0) and memory, the tiohb wrappers and chunk readers, messages. The text parser (tioh* reading,
- * preprocessor, variables, expressions; registered by tioInit) comes with the scripts. */
+ * preprocessor, variables, expressions; registered by tioInit) is not rebuilt: src\core\ini.c and
+ * src\game\glex.c read the scripts' text themselves. */
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>

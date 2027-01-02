@@ -63,7 +63,7 @@ its own licence files). The original
   grass and fuller trees, fur for the dogs, bounced light, light beams, lamps that give light, 3D rain and snow, 3D
   dust, smoke and clouds (they need a strong graphics card when all of them are on)
 - DualSense: what you hit can sound from the controller's speaker (`PadSpeaker=1`, USB cable only)
-- Lua API 1.28 for mods: a mod's 3D main menu scene (off by default; add `Menu3d=1` by hand under `[Modern]` in
+- Lua API 1.31 for mods: a mod's 3D main menu scene (off by default; add `Menu3d=1` by hand under `[Modern]` in
   `RcCarsRe.ini`), mod hot reload with `-dev`, lights and object animation from the RcCarsRe-Blender add-on
 
 ## Multiplayer
@@ -73,6 +73,9 @@ DirectPlay, no cross-play with the original exe). The host maps its port with UP
 lobby and in the race there is a chat, and the host has server commands (kick, ban, say, track and laps) and votes.
 Two copies can run on one PC for testing. How it works:
 [English](docs/MULTIPLAYER.md) | [Magyar](docs/MULTIPLAYER.hu.md) | [Русский](docs/MULTIPLAYER.ru.md) | [Polski](docs/MULTIPLAYER.pl.md).
+
+Open games are on the **[internet list](https://frankhun88453.github.io/RcCarsRe/)** and in the game's Join game screen; `/list` in the lobby's chat puts
+yours there ([how](docs/serverlist.md)).
 
 Players appear with their Steam name, and with their Steam picture on the results page; without Steam the campaign
 profile's name and picture are used. They are read from the Steam client's files on the PC and sent only to the players

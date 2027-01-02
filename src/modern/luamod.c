@@ -11,19 +11,18 @@
  * log), table, string (without string.dump), math, utf8, coroutine, an os table with copies of clock / time / date,
  * and the rc table below. A custom allocator caps each state at LUA_MEM_LIMIT; a count hook aborts a call that runs
  * more than LuaBudget instructions. An error is logged (logErr: the log, the -dev console in red, the -dev overlay)
- * and the call is dropped; after LUA_MAX_ERRORS errors the mod's scripts are switched off (logged). Nothing a script
- * does reaches the game's state: it reads the race (rc.race, rc.car, rc.player, rc.screen) and acts locally (HUD
- * items drawn this frame, one-shot sounds, the log, its own settings file Saves\Mods\<mod>.ini next to the exe).
- * Scripts can not write files of the game, the mods or the player saves; they do not touch the network (the
- * network code being designed must not send anything of theirs).
+ * and the call is dropped; after LUA_MAX_ERRORS errors the mod's scripts are switched off (logged). A script
+ * reads the race (rc.race, rc.car, rc.player, rc.screen) and acts locally (HUD items drawn this frame, one-shot
+ * sounds, the log, its own settings file Saves\Mods\<mod>.ini next to the exe); the script of the running game mode
+ * also decides about the race (needOwner, luamode.c), and every script can start, leave or pause a race, change its
+ * speed and add spin to a car (rc.startRace, rc.leaveRace, rc.pause, rc.timeScale, rc.addSpin). Scripts can not write
+ * files of the game, the mods or the player saves, but one can disable its own mod (rc.disableSelf). In a network race
+ * the host's script of the mode decides, and what it decides is sent to the clients (netmode.c).
  *
- * Events (the script's global functions, called when they exist): onLoad(), onMenu(name), onRaceStart(info),
- * onFrame(dt), onLap(car, lap, lapTime), onCheckpoint(car, index), onHit(car, strength), onWater(car),
- * onRespawn(car), onRaceEnd(results), onOptionChanged(key, value); API 1.1 (2026-11-15): onBoost(car, on),
- * onJump(car), onLand(car, airTime), onOvertake(car, otherCar, newPlace), onCollision(car1, car2, strength, kind),
- * onDogAttack(car), onPause(kind), onResume(), onChat(name, text); API 1.25: onLanding(car, info). The race code
- * calls the luaEv* hooks at the places named in luamod.h (after the original's own work, never changing it); onOvertake is read from the places
- * once a frame here. With no script loaded the hooks return at once.
+ * Events: the script's global functions listed in pushSupportedEvents, called when they exist (their parameters are
+ * in the reference). The race code calls the luaEv* hooks at the places named in luamod.h (after the original's own
+ * work, never changing it); onOvertake is read from the places once a frame here. With no script loaded the hooks
+ * return at once.
  * API 1.1 also has local effects (src\modern\luafx.c: rc.camera / cameraInfo, rc.fog, rc.sun, rc.lights, rc.water
  * with their rc.reset*; reset at the race's end, when the race is left and at a reload), the pad's feedback through
  * gamepad.c (rc.rumble, rc.lightBar, rc.triggers: never past the player's Rumble / LightBar / AdaptiveTriggers) and
@@ -48,6 +47,7 @@
 #include "mem.h"
 #include "modern.h"
 #include "modfs.h"
+#include "moddisable.h"
 #include "modconv.h"
 #include "dds.h"
 #include "csi.h"
@@ -69,6 +69,7 @@
 #include "gameinfo.h"
 #include "luafx.h"
 #include "luamod.h"
+#include "luapage.h"
 #include "luamode.h"
 #include "modeitem.h"
 #include "modcars.h"
@@ -88,10 +89,9 @@
 #define LUA_MEM_LIMIT (64u << 20)   /* bytes per mod */
 #define LUA_MAX_ERRORS 5            /* errors before a mod's scripts are switched off */
 #define LUA_HOOK_STEP 1000          /* the count hook's step in instructions */
-#ifdef RC_NATIVE_RENDER             /* (native renderer preview of 1.26: rc.addLight, rc.objectPose, and 1.27: rc.menu3d*,
-                                     * onMenu3dFrame, onReload, HotReload; the other builds stay 1.25, and rc.events
+#ifdef RC_NATIVE_RENDER             /* (1.26 and 1.27 need the native renderer, so the other builds stay 1.25; rc.events
                                      * tells which later events they have) */
-#define LUA_API_VERSION "1.29"
+#define LUA_API_VERSION "1.31"
 #else
 #define LUA_API_VERSION "1.25"
 #endif
@@ -104,9 +104,13 @@
                                  * airTricks, rc.car().trick, onLanding; 1.26, 2026-12-13, native renderer only: rc.addLight, rc.objectPose;
                                  * 1.27, 2026-12-13, native renderer only: rc.menu3d, rc.menu3dCamera / Model / Light / Info,
                                  * onMenu3dFrame, onReload and the hot reload;
-                                 * 1.28, 2026-12-29, native renderer only: registerWeather's rain.sizeMin / sizeMean / sizeMax /
-                                 * wind / drips / dust, snow.carFill / trackFill;
-                                 * 1.29, 2026-12-30, every build: onProfile, rc.events) */
+                                 * 1.28, 2026-12-29: registerWeather's hideNpcs list and rain.dust (every build),
+                                 * rain.sizeMin / sizeMean / sizeMax / wind / drips and snow.carFill / trackFill
+                                 * (native renderer only);
+                                 * 1.29, 2026-12-30, every build: onProfile, rc.events;
+                                 * 1.30, 2026-12-30, every build: native menu pages, Championship entries, career snapshots
+                                 * and onCareer;
+                                 * 1.31, 2027-01-02, every build: rc.mods, rc.disableSelf) */
 #define STATS_MAX 1000              /* rc.stats keys per mod */
 #define CARS_MAX 64                 /* the racers the per-car event state follows */
 #define JUMP_MIN 0.25f              /* seconds in the air before onJump (bumps do not count) */
@@ -232,12 +236,49 @@ static int langIndex(void)
 
 static const char *const s_langCode[4] = {"en", "hu", "ru", "pl"};
 
-static void toGame(const char *in, char *out, int size)
+static void toLanguage(const char *in, char *out, int size, int lang)
 {
     static const UINT cp[4] = {1252, 1250, 1251, 1250};
-    if (platUtf8ToCp(cp[langIndex()], in, out, size) <= 0)     /* (plat: MultiByteToWideChar + WideCharToMultiByte) */
+    if (platUtf8ToCp(cp[lang], in, out, size) <= 0)
         lstrcpynA(out, in, size);           /* not UTF-8: as it is */
     out[size - 1] = 0;
+}
+
+static void toGame(const char *in, char *out, int size)
+{
+    toLanguage(in, out, size, langIndex());
+}
+
+/* Copy labels at registration, including the translations needed if the language changes later. */
+void luaPageText(lua_State *L, int idx, char *out, int size, int lang)
+{
+    char buf[1024];
+    int table = lua_istable(L, idx);
+    size_t n;
+    const char *s;
+    idx = lua_absindex(L, idx);
+    if (table) {
+        int i;
+        for (i = -1; i < 4; i++) {
+            lua_pushstring(L, s_langCode[i < 0 ? lang : i]);
+            if (lua_rawget(L, idx) != LUA_TNIL)
+                break;
+            lua_pop(L, 1);
+        }
+        if (i == 4)
+            luaL_error(L, "page label needs a translation");
+        idx = lua_gettop(L);
+    }
+    luaL_checktype(L, idx, LUA_TSTRING);
+    s = lua_tolstring(L, idx, &n);
+    if (n >= sizeof(buf) || strlen(s) != n)
+        luaL_error(L, "invalid or oversized page text");
+    toLanguage(s, buf, sizeof(buf), lang);
+    if (strlen(buf) >= (size_t)size)
+        luaL_error(L, "page text exceeds %d characters", size - 1);
+    strcpy(out, buf);
+    if (table)
+        lua_pop(L, 1);
 }
 
 /* (exported for the game modes, luamode.h) */
@@ -337,6 +378,7 @@ static void closeState(LUAMOD *m)
         modeUnregisterOwner(m->name, m->zip);   /* (API 1.4: its game modes; a running race keeps its copy) */
         modCarUnregisterOwner(m->name, m->zip); /* (API 1.6: its added cars) */
         menuEntriesDrop(m);                     /* (API 1.9: its main menu entries) */
+        luaPagesDrop(m->L);
         modTrackUnregisterOwner(m->name, m->zip);   /* (API 1.10: its added tracks) */
         weatherUnregisterOwner(m->name, m->zip);    /* (API 1.20: its weathers) */
         loopsStop(m);                           /* (API 1.4: its looped sounds) */
@@ -371,6 +413,14 @@ static void closeState(LUAMOD *m)
     m->scripts = 0;
 }
 
+/* the mod's scripts closed until they are loaded again */
+static void switchOff(LUAMOD *m)
+{
+    m->off = 1;
+    s_nHud = 0;                             /* (this frame's items may point at its textures) */
+    closeState(m);
+}
+
 /* an error of a call: logged (red on the -dev console and overlay), counted; the mod switched off after
  * LUA_MAX_ERRORS */
 static void callError(LUAMOD *m, const char *what)
@@ -389,8 +439,7 @@ static void callError(LUAMOD *m, const char *what)
     if (++m->errors >= LUA_MAX_ERRORS) {
         logErr("Lua [%s]: mod scripts disabled after %i errors (fix them, then Apply in the Mods screen%s)",
                m->name, m->errors, g_dev ? " or save the file: hot reload" : "");
-        m->off = 1;
-        closeState(m);
+        switchOff(m);
     }
 }
 
@@ -403,7 +452,8 @@ static int msgHandler(lua_State *L)
     return 1;
 }
 
-/* the function on the top with its nargs arguments below it ... called: 1 ok (nres results left), 0 failed */
+/* the function on the top with its nargs arguments below it ... called: 1 ok (nres results left), 0 failed, or the
+ * mod disabled itself */
 static int pcallBudget(LUAMOD *m, int nargs, int nres, const char *what)
 {
     lua_State *L = m->L;
@@ -416,16 +466,34 @@ static int pcallBudget(LUAMOD *m, int nargs, int nres, const char *what)
     r = lua_pcall(L, nargs, nres, base);
     m->depth--;
     lua_remove(L, base);
-    if (r != LUA_OK) {
+    if (r != LUA_OK)
         callError(m, what);
-        return 0;
-    }
-    if (!m->warnedNear && m->used * 10 > (long long)g_modern.luaBudget * 8) {
+    else if (!m->warnedNear && m->used * 10 > (long long)g_modern.luaBudget * 8) {
         m->warnedNear = 1;
         logWarn("Lua [%s] %s: close to the instruction budget (%lld of LuaBudget=%d)", m->name, what, m->used,
                 g_modern.luaBudget);
     }
-    return 1;
+    if (m->L && !m->depth && modsDisableAsked(m->name, m->zip)) {
+        switchOff(m);
+        return 0;
+    }
+    return r == LUA_OK;
+}
+
+/* A failed onBack allows the page to close. A fifth error can destroy L inside pcallBudget. */
+int luaPageCall(lua_State *L, int nargs, int back, const char *name)
+{
+    LUAMOD *m = modOf(L);
+    int keep;
+    if (m->depth || m->off) {
+        lua_pop(L, nargs + 1);
+        return 0;
+    }
+    if (!pcallBudget(m, nargs, back, name) || !back)
+        return 0;
+    keep = lua_isboolean(L, -1) && lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    return keep;
 }
 
 /* the global function name pushed: 1 when there is one (else nothing pushed) */
@@ -2135,7 +2203,7 @@ static int fnLevelAmbient(lua_State *L)
 }
 
 /* rc.padSound(name [, player [, volume]]) (API 1.1): the sound (the mod's own file or the game's, as rc.playSound)
- * through the player's DualSense / DualShock 4 speaker ([Modern] PadSpeaker, USB only: src\modern\padspk.c);
+ * through the player's DualSense / DualShock 4 speaker ([Controls] PadSpeaker, USB only: src\modern\padspk.c);
  * true when it plays */
 static int fnPadSound(lua_State *L)
 {
@@ -2159,7 +2227,7 @@ static int fnPadSound(lua_State *L)
     return 1;
 }
 
-/* rc.padHaptics(name [, player [, volume]]) (API 1.1): the sound on the player's DualSense voice coils ([Modern]
+/* rc.padHaptics(name [, player [, volume]]) (API 1.1): the sound on the player's DualSense voice coils ([Controls]
  * PadHaptics, src\modern\padspk.c); true when it plays */
 static int fnPadHaptics(lua_State *L)
 {
@@ -3162,13 +3230,13 @@ static int fnPause(lua_State *L)
 }
 
 /* ---- API 1.9: the mods' main menu entries, a race started by a script, object hits, the cars' attitude ---- */
-#define MENU_ENTRIES 2
+#define MENU_ENTRIES LUA_MENU_CHAMP
 static struct {
     LUAMOD *m;
     char id[32];
     char name[4][64];
     int ref;                        /* the registry's reference of onSelect */
-} s_menuEntry[MENU_ENTRIES];
+} s_menuEntry[MENU_ENTRIES + 1];
 static int s_nMenuEntry;
 
 static struct {
@@ -3183,10 +3251,17 @@ int menuQuickDevStart(int track, int car);          /* menuquick.c */
 static void menuEntriesDrop(LUAMOD *m)
 {
     int i, n = 0;
-    for (i = 0; i < s_nMenuEntry; i++)
+    for (i = 0; i < s_nMenuEntry; i++) {
         if (s_menuEntry[i].m != m)
             s_menuEntry[n++] = s_menuEntry[i];
+        else
+            luaL_unref(m->L, LUA_REGISTRYINDEX, s_menuEntry[i].ref);
+    }
     s_nMenuEntry = n;
+    if (s_menuEntry[LUA_MENU_CHAMP].m == m) {
+        luaL_unref(m->L, LUA_REGISTRYINDEX, s_menuEntry[LUA_MENU_CHAMP].ref);
+        memset(&s_menuEntry[LUA_MENU_CHAMP], 0, sizeof(s_menuEntry[0]));
+    }
 }
 
 int luaMenuCount(void)
@@ -3198,7 +3273,7 @@ void luaMenuLabel(int i, char *out, int size)
 {
     const char *t;
     out[0] = 0;
-    if (i < 0 || i >= s_nMenuEntry)
+    if (i < 0 || (i >= s_nMenuEntry && i != LUA_MENU_CHAMP) || !s_menuEntry[i].m)
         return;
     t = s_menuEntry[i].name[luaLangIndex()];
     if (!t[0])
@@ -3209,12 +3284,12 @@ void luaMenuLabel(int i, char *out, int size)
 void luaMenuSelect(int i)
 {
     LUAMOD *m;
-    if (i < 0 || i >= s_nMenuEntry)
+    if (i < 0 || (i >= s_nMenuEntry && i != LUA_MENU_CHAMP))
         return;
     m = s_menuEntry[i].m;
     if (!m || !m->L || m->off || m->depth)
         return;
-    logLevel(5, "Lua: the main menu entry %s of the mod %s\n", s_menuEntry[i].id, m->name);
+    logLevel(5, "Lua: menu entry %s of the mod %s\n", s_menuEntry[i].id, m->name);
     lua_rawgeti(m->L, LUA_REGISTRYINDEX, s_menuEntry[i].ref);
     if (!lua_isfunction(m->L, -1)) {
         lua_pop(m->L, 1);
@@ -3223,18 +3298,49 @@ void luaMenuSelect(int i)
     pcallBudget(m, 0, 0, "onSelect");
 }
 
-/* rc.registerMenu{id =, name = <text or language table>, onSelect = function} */
+/* rc.registerMenu{id =, name = <text or language table>, screen = "main" or "championship", onSelect = function} */
 static int fnRegisterMenu(lua_State *L)
 {
     LUAMOD *m = modOf(L);
     const char *s;
-    int i, k, slot = -1;
+    int i, k, slot = -1, champ;
+    char names[4][64] = {{0}};
+    const char *screen;
     luaL_checktype(L, 1, LUA_TTABLE);
+    lua_getfield(L, 1, "screen");
+    screen = luaL_optstring(L, -1, "main");
+    champ = !strcmp(screen, "championship");
+    if (!champ && strcmp(screen, "main"))
+        return luaL_error(L, "rc.registerMenu: expected main or championship");
+    lua_pop(L, 1);
+    if (lua_getfield(L, 1, "onSelect") != LUA_TFUNCTION)
+        return luaL_error(L, "rc.registerMenu: onSelect must be a function");
+    /* Finish reading script fields before changing a slot or releasing its previous callback. */
+    lua_getfield(L, 1, "name");
+    for (k = 0; k < 4; k++) {
+        if (lua_type(L, -1) == LUA_TSTRING)
+            lstrcpynA(names[k], lua_tostring(L, -1), sizeof(names[k]));
+        else if (lua_istable(L, -1)) {
+            lua_getfield(L, -1, s_langCode[k]);
+            if (lua_type(L, -1) == LUA_TSTRING)
+                lstrcpynA(names[k], lua_tostring(L, -1), sizeof(names[k]));
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
     lua_getfield(L, 1, "id");
     s = lua_tostring(L, -1);
     if (!s || !keyOk(s) || strlen(s) >= sizeof(s_menuEntry[0].id))
         return luaL_error(L, "rc.registerMenu: id must be a name of letters, digits, _ . - (up to 31)");
-    for (i = 0; i < s_nMenuEntry; i++)
+    if (champ) {
+        slot = LUA_MENU_CHAMP;
+        if (s_menuEntry[slot].m && (s_menuEntry[slot].m != m || strcmp(s_menuEntry[slot].id, s))) {
+            logWarn("Lua: rc.registerMenu: the Championship slot is taken");
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+    }
+    for (i = 0; !champ && i < s_nMenuEntry; i++)
         if (s_menuEntry[i].m == m && !strcmp(s_menuEntry[i].id, s))
             slot = i;
     if (slot < 0) {
@@ -3246,33 +3352,16 @@ static int fnRegisterMenu(lua_State *L)
         }
         slot = s_nMenuEntry++;
         memset(&s_menuEntry[slot], 0, sizeof(s_menuEntry[slot]));
-    } else
+    } else if (s_menuEntry[slot].m)
         luaL_unref(L, LUA_REGISTRYINDEX, s_menuEntry[slot].ref);
     s_menuEntry[slot].m = m;
     lstrcpynA(s_menuEntry[slot].id, s, sizeof(s_menuEntry[slot].id));
     lua_pop(L, 1);
-    lua_getfield(L, 1, "name");
-    for (k = 0; k < 4; k++) {
-        s_menuEntry[slot].name[k][0] = 0;
-        if (lua_type(L, -1) == LUA_TSTRING)
-            lstrcpynA(s_menuEntry[slot].name[k], lua_tostring(L, -1), sizeof(s_menuEntry[slot].name[k]));
-        else if (lua_istable(L, -1)) {
-            lua_getfield(L, -1, s_langCode[k]);
-            if (lua_type(L, -1) == LUA_TSTRING)
-                lstrcpynA(s_menuEntry[slot].name[k], lua_tostring(L, -1), sizeof(s_menuEntry[slot].name[k]));
-            lua_pop(L, 1);
-        }
-    }
-    lua_pop(L, 1);
+    memcpy(s_menuEntry[slot].name, names, sizeof(names));
     if (!s_menuEntry[slot].name[0][0])
         lstrcpynA(s_menuEntry[slot].name[0], s_menuEntry[slot].id, sizeof(s_menuEntry[slot].name[0]));
-    lua_getfield(L, 1, "onSelect");
-    if (!lua_isfunction(L, -1)) {
-        s_nMenuEntry -= slot == s_nMenuEntry - 1;
-        return luaL_error(L, "rc.registerMenu: onSelect must be a function");
-    }
     s_menuEntry[slot].ref = luaL_ref(L, LUA_REGISTRYINDEX);
-    logLevel(5, "Lua: main menu entry %s registered by the mod %s\n", s_menuEntry[slot].id, m->name);
+    logLevel(5, "Lua: menu entry %s registered by the mod %s\n", s_menuEntry[slot].id, m->name);
     lua_pushboolean(L, 1);
     return 1;
 }
@@ -4750,6 +4839,131 @@ static void modeEvent(const char *name, int withInfo, double dt, int withDt)
         pcallBudget(m, 0, 0, name);
 }
 
+/* Only the values exposed by rc.career count as changes. In particular, ignore lap records and paint. */
+typedef struct CAREER {
+    const PLAYER *profile;
+    char name[16];
+    int cash, points, car;
+    int owned[3], parts[3][3], places[10];
+} CAREER;
+
+static void careerRead(CAREER *c)
+{
+    const PLAYER *p = plrGetCurrent();
+    int i;
+    memset(c, 0, sizeof(*c));
+    if (!p)
+        return;
+    c->profile = p;
+    lstrcpynA(c->name, p->name, sizeof(c->name));
+    c->cash = p->points;
+    c->points = p->score;
+    c->car = p->car + 1;
+    for (i = 0; i < 3; i++) {
+        c->owned[i] = !!p->cars[i].owned;
+        memcpy(c->parts[i], p->cars[i].value, sizeof(c->parts[i]));
+    }
+    for (i = 0; i < 10; i++)
+        if (p->tracks[i].place != 0x7fffffff)
+            c->places[i] = p->tracks[i].place + 1;
+}
+
+static int fnCareer(lua_State *L)
+{
+    CAREER c;
+    char name[64];
+    int i;
+    careerRead(&c);
+    if (!c.profile) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 6);
+    fromGame(c.name, name, sizeof(name));
+    lua_pushstring(L, name);
+    lua_setfield(L, -2, "name");
+    setField(L, "cash", c.cash);
+    setField(L, "points", c.points);
+    setField(L, "car", c.car);
+    lua_createtable(L, 3, 0);
+    for (i = 0; i < 3; i++) {
+        lua_createtable(L, 0, 4);
+        lua_pushboolean(L, c.owned[i]);
+        lua_setfield(L, -2, "owned");
+        setField(L, "booster", c.parts[i][0]);
+        setField(L, "engine", c.parts[i][1]);
+        setField(L, "tires", c.parts[i][2]);
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "cars");
+    lua_createtable(L, 10, 0);
+    for (i = 0; i < 10; i++)
+        if (c.places[i]) {
+            lua_pushinteger(L, c.places[i]);
+            lua_rawseti(L, -2, i + 1);
+        }
+    lua_setfield(L, -2, "places");
+    return 1;
+}
+
+/* rc.mods() (API 1.31): every mod in the Mods screen's order, and whether files that are read only at the start differ
+ * from those the game started with */
+static int fnMods(lua_State *L)
+{
+    const LUAMOD *m = modOf(L);
+    int n = modsListCount(), i;
+    lua_createtable(L, n, 0);
+    for (i = 0; i < n; i++) {
+        MODSTAT mod;
+        char title[3 * sizeof(mod.name)], ignored[sizeof(mod.name)];
+        modsListGet(i, &mod);
+        if (mod.title[0])
+            lstrcpynA(title, mod.title, sizeof(title));
+        else if (platUtf8ToCp(1252, mod.name, ignored, sizeof(ignored)) > 0)
+            lstrcpynA(title, mod.name, sizeof(title));
+        else                                /* a file name is not always UTF-8 */
+            fromGame(mod.name, title, sizeof(title));
+        lua_createtable(L, 0, 4);
+        lua_pushstring(L, mod.name);
+        lua_setfield(L, -2, "name");
+        lua_pushstring(L, title);
+        lua_setfield(L, -2, "title");
+        lua_pushboolean(L, mod.loaded);
+        lua_setfield(L, -2, "loaded");
+        lua_pushboolean(L, mod.zip == m->zip && !_stricmp(mod.name, m->name));
+        lua_setfield(L, -2, "own");
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_pushboolean(L, modsRestartNeeded() != 0);
+    return 2;
+}
+
+/* rc.disableSelf([notice]) (API 1.31): pcallBudget closes the scripts when the running call returns, moddisable.c does
+ * the rest */
+static int fnDisableSelf(lua_State *L)
+{
+    LUAMOD *m = modOf(L);
+    char *notice = modsDisableAsk(m->name, m->zip);     /* first: an error below must not leave the mod enabled */
+    char utf8[4 * MODS_NOTICE_MAX], text[sizeof(utf8)];
+    if (!notice)
+        return luaL_error(L, "rc.disableSelf: out of memory");
+    notice[0] = 0;
+    if (pickText(L, 1)) {
+        const char *s = lua_tostring(L, -1);
+        size_t n = strlen(s);
+        if (n >= sizeof(utf8))
+            for (n = sizeof(utf8) - 1; n && ((unsigned char)s[n] & 0xc0) == 0x80; n--)
+                ;                           /* (cut between two characters, or the text is no UTF-8 any more) */
+        memcpy(utf8, s, n);
+        utf8[n] = 0;
+        toGame(utf8, text, sizeof(text));
+        lstrcpynA(notice, text, MODS_NOTICE_MAX);
+    } else if (!lua_isnoneornil(L, 1))
+        logWarn("Lua [%s]: rc.disableSelf: the notice is neither a text nor a language table", m->name);
+    logMsg("Lua [%s]: rc.disableSelf: %s", m->name, notice[0] ? notice : "no notice");
+    return 0;
+}
+
 static void setFuncs(lua_State *L, const luaL_Reg *r)
 {
     luaL_setfuncs(L, r, 0);
@@ -4762,7 +4976,7 @@ static void pushSupportedEvents(lua_State *L)
     static const char *const events[] = {
         "onLoad", "onMenu", "onRaceStart", "onFrame", "onLap", "onCheckpoint", "onHit", "onWater", "onRespawn",
         "onObjectHit", "onRaceEnd", "onOptionChanged", "onBoost", "onJump", "onLand", "onLanding", "onOvertake",
-        "onCollision", "onDogAttack", "onPause", "onResume", "onChat", "onCountdown", "onProfile",
+        "onCollision", "onDogAttack", "onPause", "onResume", "onChat", "onCountdown", "onProfile", "onCareer",
         "onModeLoad", "onModeStart", "onModeFrame", "onModeTimer", "onModeEnd", "onModeEvent", "onRespawnBlocked",
 #ifdef RC_NATIVE_RENDER
         "onMenu3dFrame", "onReload",
@@ -4796,6 +5010,9 @@ static void openSandbox(LUAMOD *m)
         {"replaceTexture", fnReplaceTexture}, {"restoreTexture", fnRestoreTexture},
         {"restoreTextures", fnRestoreTextures}, {"weather", fnWeather}, {"registerWeather", fnRegisterWeather}, {"carLamps", fnCarLamps}, {"carPart", fnCarPart}, {"carTires", fnCarTires},
         {"checkpoint", fnCheckpoint},
+        {"career", fnCareer}, {"registerPage", luaRegisterPage}, {"updatePage", luaUpdatePage},
+        {"openPage", luaOpenPage}, {"closePage", luaClosePage}, {"messageBox", luaMessageBox},
+        {"mods", fnMods}, {"disableSelf", fnDisableSelf},
 #ifdef RC_NATIVE_RENDER
         {"addLight", fnAddLight}, {"objectPose", fnObjectPose},
 #endif
@@ -4892,6 +5109,10 @@ static int loadMod(LUAMOD *m)
     m->errors = 0;
     m->warnedNear = 0;
     m->stamp = scriptStamp(m);
+    if (modsDisableAsked(m->name, m->zip)) {
+        m->off = 1;
+        return 0;
+    }
     n = modsOwnList(m->index, "lua", &list);
     for (i = 0; i < n; i++) {
         const char *k = list[i], *sl = strchr(k, '\\');
@@ -4936,6 +5157,7 @@ static int reloadInPlace(LUAMOD *m)
     modeUnregisterOwner(m->name, m->zip);
     modCarUnregisterOwner(m->name, m->zip);
     menuEntriesDrop(m);
+    luaPagesDrop(m->L);
     modTrackUnregisterOwner(m->name, m->zip);
     weatherUnregisterOwner(m->name, m->zip);
     loopsStop(m);
@@ -5095,6 +5317,20 @@ int luaModsReload(void)
 /* ---- the events ---- */
 
 #define EACH_MOD(m) for (m = s_mods; m && m < s_mods + s_n; m++)
+
+static void careerFrame(void)
+{
+    static CAREER last;
+    CAREER now;
+    LUAMOD *m;
+    careerRead(&now);
+    if (!memcmp(&last, &now, sizeof(now)))
+        return;
+    memcpy(&last, &now, sizeof(last));
+    EACH_MOD(m)
+        if (getEvent(m, "onCareer"))
+            pcallBudget(m, 0, 0, "onCareer");
+}
 
 static void evCar(const char *name, int car, int nExtra, double a, double b)
 {
@@ -5484,7 +5720,7 @@ static const char *screenName(void)
         GMPPROC proc;
         const char *name;
     } k[] = {
-        {menuMainProc, "main"}, {menuOptionsProc, "options"}, {menuQuickProc, "quickrace"},
+        {luaPageProc, "modpage"}, {menuMainProc, "main"}, {menuOptionsProc, "options"}, {menuQuickProc, "quickrace"},
         {menuMultiProc, "multiplayer"}, {menuTwoPlayersProc, "twoplayers"}, {menuTwoSetupProc, "twosetup"},
         {menuPlayerProc, "players"}, {menuCreditsProc, "credits"}, {menuGhostProc, "ghost"},
         {menuGarageProc, "garage"}, {menuChampProc, "championship"}, {menuChampWinProc, "champwin"},
@@ -5591,8 +5827,10 @@ void luaModsFrame(float dt)
     const char *menu;
     if (!s_started)
         loadAll();
-    if (!s_n)
+    if (!s_n) {
+        luaPagesFrame();                         /* a reload may have removed the last page owner */
         return;
+    }
 #ifdef RC_NATIVE_RENDER
     if (hotReloadOn())                          /* (native renderer: [Mods] HotReload, auto = -dev as before) */
         hotReload();
@@ -5658,6 +5896,7 @@ void luaModsFrame(float dt)
     }
     if (s_inRace && !strcmp(raceState(), "racing"))
         overtakes();
+    careerFrame();
     menu = screenName();
     if (strcmp(menu, s_menu)) {
         lstrcpynA(s_menu, menu, sizeof(s_menu));
@@ -5712,6 +5951,7 @@ void luaModsFrame(float dt)
         loopsPlace(m);                          /* (API 1.4: the placed sounds follow their cars and the cameras) */
     pathFrame(dt);                              /* (API 1.4: rc.cameraPath) */
     modeContactsClear();
+    luaPagesFrame();                            /* apply script changes before the next input dispatch */
 }
 
 /* the HUD items of the frame: 800 x 600 virtual units over the physical screen (the split screen's too; in VR

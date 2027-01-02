@@ -64,7 +64,7 @@ własne pliki licencji). Oryginalny
   3D i gęstsze drzewa, sierść psów, światło odbite, smugi światła, świecące lampy, deszcz i śnieg 3D, kurz, dym i
   chmury 3D (włączone wszystkie naraz wymagają mocnej karty graficznej)
 - DualSense: dźwięk uderzonych przedmiotów może wydobywać się z głośnika pada (`PadSpeaker=1`, tylko przez kabel USB)
-- Lua API 1.28 dla modów: własna scena 3D menu głównego moda (domyślnie wyłączona; `Menu3d=1` trzeba ręcznie dopisać
+- Lua API 1.31 dla modów: własna scena 3D menu głównego moda (domyślnie wyłączona; `Menu3d=1` trzeba ręcznie dopisać
   w sekcji `[Modern]` pliku `RcCarsRe.ini`), przeładowanie modów w locie z `-dev`, światła i animacja obiektów z
   dodatku RcCarsRe-Blender
 
@@ -75,6 +75,9 @@ Do sześciu graczy przez LAN, bezpośredni adres IP albo zaproszenie na Discordz
 lobby i w wyścigu jest czat, host ma polecenia serwera (kick, ban, say, trasa i liczba okrążeń), są też głosowania.
 Do testów na jednym PC można uruchomić dwie kopie. Jak to działa:
 [English](docs/MULTIPLAYER.md) | [Magyar](docs/MULTIPLAYER.hu.md) | [Русский](docs/MULTIPLAYER.ru.md) | [Polski](docs/MULTIPLAYER.pl.md).
+
+Otwarte gry są na **[liście internetowej](https://frankhun88453.github.io/RcCarsRe/)** i na ekranie dołączania w grze; swoją dodasz poleceniem `/list` na czacie
+poczekalni ([szczegóły](docs/serverlist.md)).
 
 Gracze są widoczni pod swoją nazwą ze Steam, a w tabeli wyników także ze swoim obrazkiem ze Steam; bez Steam używane są
 nazwa i obrazek z profilu kampanii. Gra odczytuje je z plików klienta Steam na komputerze i wysyła tylko graczom tej

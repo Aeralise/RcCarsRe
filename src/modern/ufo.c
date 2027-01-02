@@ -8,7 +8,7 @@
  *   Fade, Hidden, Shown (0.01 s)   the alpha's fade in / out, the hidden and the shown times (3 / 1 / 3 s)
  *   Speed (cm/s)           the flight's speed (7 m/s)
  *   Amp (cm), Freq (0.001 Hz)      the bobbing (1 m, 0.2 Hz)
- * (2026-12-29, the user's wish; not on the PS2; optional, only with [Graphics] LampLights=1:)
+ * (2026-12-29, the user's wish; not on the PS2; optional, only with [Lighting] LampLights=1:)
  *   Glow (0.01)            its own light: a soft halo and small lamps along its rim at night (0 or left out: none);
  *                          0.85 of it in a storm, none by day
  *   GlowR, GlowG, GlowB (0.01)     its colour (70 95 100)

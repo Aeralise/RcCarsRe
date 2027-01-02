@@ -1,0 +1,61 @@
+# The internet server list (docs/serverlist.md): on a posted address and every 15 minutes the games are asked whether they
+# still run, and the page (GitHub Pages) is published again when the list has changed.
+name: Server list
+
+on:
+  issue_comment:
+    types: [created]
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-list
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: >-
+      github.event_name != 'issue_comment' ||
+      (contains(github.event.issue.labels.*.name, 'server-list') && github.event.comment.user.type != 'Bot')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: write
+    outputs:
+      changed: ${{ steps.list.outputs.changed }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            tools/serverlist
+            src/net
+      - id: list
+        run: python3 tools/serverlist/update.py "$RUNNER_TEMP/site"
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+      - if: steps.list.outputs.changed == '1'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+          retention-days: 1
+
+  publish:
+    needs: update
+    if: needs.update.outputs.changed == '1'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5

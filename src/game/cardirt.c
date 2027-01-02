@@ -241,7 +241,7 @@ void carDirtSetup(CARPHYS *c, int paint, R3DOBJ *const *lodRoots)
 }
 
 #ifdef RC_NATIVE_RENDER
-/* (native renderer [Surfaces] DepthDirt, not in the original: ndirt.c) the dirt level 0 .. 3000 as the pass would show it (a console
+/* (native renderer [Cars] DepthDirt, not in the original: ndirt.c) the dirt level 0 .. 3000 as the pass would show it (a console
  * command's index counts) */
 float carDirtLevel(const CARPHYS *c)
 {

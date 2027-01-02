@@ -116,8 +116,8 @@ static void startRace(void)
     modeRaceBegin();                    /* (modern game modes: the Mode chooser's mode, the test aid RCCARSRE_MODE) */
     trackInfo(gsGetTrack(), NULL, level, NULL, NULL, NULL);
     gmpCloseScreens(0);
-    gmsiSetMode(2);                     /* 0x4e5070(2); the race's keyboard layouts and joysticks (Input
-                                         * KbdJoy1 / Player1Layout ...) come with the race controls */
+    gmsiSetMode(2);                     /* 0x4e5070(2): the race's keyboard layouts and joysticks (Input
+                                         * KbdJoy1 / Player1Layout ...) */
     musicStop();
     if ((p = plrGetCurrent()) != NULL)
         p->laps = gsGetLaps();

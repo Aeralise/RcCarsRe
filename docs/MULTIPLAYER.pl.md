@@ -57,6 +57,10 @@ Nasz serwer nie jest potrzebny: jeden gracz zakłada grę, pozostali łączą si
    uruchamia (w tym celu RcCarsRe zapisuje swoje polecenie startu w `HKCU\Software\Classes\discord-<DiscordAppId>`).
    "Ask to join" jest przyjmowane od razu (`NetDiscordAutoAccept=1`); przy `0` w poczekalni pojawia się pytanie
    Tak / Nie.
+5. **Lista internetowa.** Ekran dołączania pokazuje też gry z listy internetowej (0.4.2): <https://frankhun88453.github.io/RcCarsRe/>.
+   Aby dodać swoją, wpisz `/list` na czacie poczekalni: adres trafia do schowka, a strona otwiera się w przeglądarce;
+   wklej go tam jako komentarz (potrzebne darmowe konto GitHub). Twój adres IP staje się wtedy publiczny. Po zamknięciu
+   gra po pewnym czasie sama znika z listy. Zobacz [serverlist.md](serverlist.md).
 
 Klucz dołączenia, który Discord przekazuje znajomym, zawiera twój adres internetowy (lub lokalny) i port - widzą go
 tylko ci, których wpuszczasz. Windows może raz zapytać, czy RcCarsRe może używać sieci: zezwól w sieciach, w których
@@ -114,6 +118,7 @@ Wpisuj je w czat z `/`. Host może je też wpisać w konsolę -dev bez `/`.
 | `/mode [id]` | host | tryb gry następnego wyścigu z moda (np. `/mode zombies`); `/mode` wypisuje tryby, `/mode race` to zwykły wyścig. Tylko w lobby; mod musi mieć każdy gracz |
 | `/votekick <nazwa lub #n> [powód]`, `/votemap <trasa>`, `/voterestart` | wszyscy | rozpoczyna głosowanie (votekick wymaga `NetVoteKickMin` graczy razem z hostem; cel nie głosuje) |
 | `/yes`, `/no` (w wyścigu **F1** / **F2**) | wszyscy | odpowiedź w głosowaniu |
+| `/list` | host | kopiuje adres i otwiera stronę listy internetowej |
 | `/cancelvote` | host | kończy głosowanie |
 
 Głosowanie przechodzi, gdy „za” jest ponad połowa graczy (rozpoczynający liczy się jako „za”); kończy się po
@@ -157,6 +162,7 @@ nigdy adresy. Klienci nie piszą dziennika.
 | `ChatKey` | Z | klawisz czatu w wyścigu (litera, cyfra, F1 .. F12, Enter, Tab) |
 | `NetCarChoice` | 1 | na stronie Car setup wybiera się auto i części (0 = jak w oryginale: tylko malowanie) |
 | `NetUPnP` | 1 | host otwiera swój port na routerze przez UPnP |
+| `NetServerList` | 1 | dołączanie pokazuje też gry z listy internetowej; 0: tylko własna sieć |
 | `NetDiscordJoin` | 1 | Join / Ask to join przez Discord (wymaga `Discord=1`) |
 | `NetDiscordAutoAccept` | 1 | "Ask to join" przyjmowane od razu (0 = pytanie Tak / Nie) |
 

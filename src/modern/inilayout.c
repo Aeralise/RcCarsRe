@@ -47,6 +47,7 @@ static const INIROW s_row[] = {
     {"Display", "Width", "", "the picture's width in pixels", F_FIRST},
     {"Display", "Height", "", "the picture's height in pixels", F_FIRST},
     {"Display", "FpsLimit", "off", "off = no limit, original = about 64, or a number (10 to 1000)"},
+    {"Display", "MenuFpsLimit", "60", "menus and pause: off = as in the race, or a number (30 to 1000)"},
     {"Display", "VSync", "on", "on, off, game = the game's own setting"},
 #ifdef RC_NATIVE_RENDER
     {"Display", "Renderer", "d3d11", "d3d11 = Direct3D 11"},
@@ -194,6 +195,7 @@ static const INIROW s_row[] = {
     {"Network", "NetDiscoveryPort", "2301", "UDP port of the local server list: 1024 to 65535"},
     {"Network", "NetBind", "any", "any = every network, loopback = this PC only, or a local IP address"},
     {"Network", "NetUPnP", "1", "0 = off, 1 = opens the port on the router when you host"},
+    {"Network", "NetServerList", "1", "0 = Join game shows your own network only, 1 = and the internet list"},
     {"Network", "NetCarChoice", "1", "0 = original, 1 = choose car and parts in the lobby"},
     {"Network", "NetRaceMessages", "1", "0 = off, 1 = laps, records and hits in the chat"},
     {"Network", "WaitingForPlayers", "1", "0 = off, 1 = the chat says whom the start waits for"},

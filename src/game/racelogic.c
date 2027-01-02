@@ -18,13 +18,12 @@
  *    the checkpoint markers 0x52ad30, is src\game\cpmark.c);
  *  - the race clock is advanced by the 'RACE' address's frame, not by GSYS (0x4a3c90), and reset with the racer
  *    table (the original: 0x4a0e20 from GSYS);
- *  - the profile's best lap record (0x4c5660) is not rebuilt (nothing is saved); (the chat lines "finished lap" /
+ *  - (the profile's best lap record 0x4c5660 is resultsLapRecord in raceresults.c, the network's race table 0x4ea630
+ *    netRaceTable in netcar.c, the mode 10 lag test 0x4eacf0 raceLagTest here; the chat lines "finished lap" /
  *    "finished the race" go through src\game\chat.c);
- *  - left out of 0x4ea440 / 0x4eb370: the network sync 0x4ea630 (modes 7 / 8), the car type 4 and the "remote"
- *    records do not exist here (the mode 10 lag test 0x4eacf0 is raceLagTest);
  *  - the `car_reset` volumes are picked from the level's model tree, not from the level volume list 0x148167c
- *    (0x481970 / 0x481df0: copies of every EVOL with its parsed script), which is not rebuilt; the volume's script
- *    is read by the interim ini reader (iniOpenText) instead of 0x437910 / scrpConvert;
+ *    (0x481970 / 0x481df0: src\game\volreg.c); the volume's script is read by the interim ini reader
+ *    (iniOpenText) instead of 0x437910 / scrpConvert;
  *  - the sort is the C runtime's qsort of this build (the original: its own CRT's 0x54645f); the comparator never
  *    returns 0, so two cars with the same total distance may come out in another order than in the original.
  * Rebuild only: the log lines "RACE: ..." for checkpoints, laps, placing changes and the finish. */

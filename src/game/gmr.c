@@ -1,8 +1,8 @@
 /* The game's interface resources (0x4dd530 - 0x4de310): the 'G_IF' address, which on GMP_INIT_APP scans the
  * interface databases (<DataLocation>\Interface.sb, <DataLocation>\RaceTextures.sb) for their textures, and the
  * loading / unloading of those textures around the menus (gmrLoadInterface 0x4dd750, gmrUnloadInterface
- * 0x4ddba0). The dialog sounds, the car previews and the menu animations of the same functions come with the
- * sound and the 3D parts. */
+ * 0x4ddba0). The interface sounds of the same functions are made and played here too (gmrPlaySound); the car previews
+ * are src\game\gmrapv.c. */
 #include <string.h>
 #include "gm.h"
 #include "gmp.h"
@@ -354,7 +354,8 @@ static int gifProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *sel
         return 1;
     case 0x3ef:
         if (param && ((const GMNETMSG *)param)->data) {
-            chatStoreNet(((const GMNETMSG *)param)->data, ((const GMNETMSG *)param)->size);
+            chatStoreNet(((const GMNETMSG *)param)->data, ((const GMNETMSG *)param)->size,
+                         ((const GMNETMSG *)param)->sender);
             if (((const GMNETMSG *)param)->size >= 0x3c) {     /* (modern: the host's chat log) */
                 char t[0x3d];
                 memcpy(t, ((const GMNETMSG *)param)->data, 0x3c);
