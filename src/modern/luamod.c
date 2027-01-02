@@ -69,6 +69,7 @@
 #include "gameinfo.h"
 #include "luafx.h"
 #include "luamod.h"
+#include "luapage.h"
 #include "luamode.h"
 #include "modeitem.h"
 #include "modcars.h"
@@ -91,7 +92,7 @@
 #ifdef RC_NATIVE_RENDER             /* (native renderer preview of 1.26: rc.addLight, rc.objectPose, and 1.27: rc.menu3d*,
                                      * onMenu3dFrame, onReload, HotReload; the other builds stay 1.25, and rc.events
                                      * tells which later events they have) */
-#define LUA_API_VERSION "1.29"
+#define LUA_API_VERSION "1.30"
 #else
 #define LUA_API_VERSION "1.25"
 #endif
@@ -106,7 +107,9 @@
                                  * onMenu3dFrame, onReload and the hot reload;
                                  * 1.28, 2026-12-29, native renderer only: registerWeather's rain.sizeMin / sizeMean / sizeMax /
                                  * wind / drips / dust, snow.carFill / trackFill;
-                                 * 1.29, 2026-12-30, every build: onProfile, rc.events) */
+                                 * 1.29, 2026-12-30, every build: onProfile, rc.events;
+                                 * 1.30, 2026-12-30, every build: native menu pages, Championship entries, career snapshots
+                                 * and onCareer) */
 #define STATS_MAX 1000              /* rc.stats keys per mod */
 #define CARS_MAX 64                 /* the racers the per-car event state follows */
 #define JUMP_MIN 0.25f              /* seconds in the air before onJump (bumps do not count) */
@@ -232,12 +235,49 @@ static int langIndex(void)
 
 static const char *const s_langCode[4] = {"en", "hu", "ru", "pl"};
 
-static void toGame(const char *in, char *out, int size)
+static void toLanguage(const char *in, char *out, int size, int lang)
 {
     static const UINT cp[4] = {1252, 1250, 1251, 1250};
-    if (platUtf8ToCp(cp[langIndex()], in, out, size) <= 0)     /* (plat: MultiByteToWideChar + WideCharToMultiByte) */
+    if (platUtf8ToCp(cp[lang], in, out, size) <= 0)
         lstrcpynA(out, in, size);           /* not UTF-8: as it is */
     out[size - 1] = 0;
+}
+
+static void toGame(const char *in, char *out, int size)
+{
+    toLanguage(in, out, size, langIndex());
+}
+
+/* Copy labels at registration, including the translations needed if the language changes later. */
+void luaPageText(lua_State *L, int idx, char *out, int size, int lang)
+{
+    char buf[1024];
+    int table = lua_istable(L, idx);
+    size_t n;
+    const char *s;
+    idx = lua_absindex(L, idx);
+    if (table) {
+        int i;
+        for (i = -1; i < 4; i++) {
+            lua_pushstring(L, s_langCode[i < 0 ? lang : i]);
+            if (lua_rawget(L, idx) != LUA_TNIL)
+                break;
+            lua_pop(L, 1);
+        }
+        if (i == 4)
+            luaL_error(L, "page label needs a translation");
+        idx = lua_gettop(L);
+    }
+    luaL_checktype(L, idx, LUA_TSTRING);
+    s = lua_tolstring(L, idx, &n);
+    if (n >= sizeof(buf) || strlen(s) != n)
+        luaL_error(L, "invalid or oversized page text");
+    toLanguage(s, buf, sizeof(buf), lang);
+    if (strlen(buf) >= (size_t)size)
+        luaL_error(L, "page text exceeds %d characters", size - 1);
+    strcpy(out, buf);
+    if (table)
+        lua_pop(L, 1);
 }
 
 /* (exported for the game modes, luamode.h) */
@@ -337,6 +377,7 @@ static void closeState(LUAMOD *m)
         modeUnregisterOwner(m->name, m->zip);   /* (API 1.4: its game modes; a running race keeps its copy) */
         modCarUnregisterOwner(m->name, m->zip); /* (API 1.6: its added cars) */
         menuEntriesDrop(m);                     /* (API 1.9: its main menu entries) */
+        luaPagesDrop(m->L);
         modTrackUnregisterOwner(m->name, m->zip);   /* (API 1.10: its added tracks) */
         weatherUnregisterOwner(m->name, m->zip);    /* (API 1.20: its weathers) */
         loopsStop(m);                           /* (API 1.4: its looped sounds) */
@@ -426,6 +467,22 @@ static int pcallBudget(LUAMOD *m, int nargs, int nres, const char *what)
                 g_modern.luaBudget);
     }
     return 1;
+}
+
+/* A failed onBack allows the page to close. A fifth error can destroy L inside pcallBudget. */
+int luaPageCall(lua_State *L, int nargs, int back, const char *name)
+{
+    LUAMOD *m = modOf(L);
+    int keep;
+    if (m->depth || m->off) {
+        lua_pop(L, nargs + 1);
+        return 0;
+    }
+    if (!pcallBudget(m, nargs, back, name) || !back)
+        return 0;
+    keep = lua_isboolean(L, -1) && lua_toboolean(L, -1);
+    lua_pop(L, 1);
+    return keep;
 }
 
 /* the global function name pushed: 1 when there is one (else nothing pushed) */
@@ -3162,13 +3219,13 @@ static int fnPause(lua_State *L)
 }
 
 /* ---- API 1.9: the mods' main menu entries, a race started by a script, object hits, the cars' attitude ---- */
-#define MENU_ENTRIES 2
+#define MENU_ENTRIES LUA_MENU_CHAMP
 static struct {
     LUAMOD *m;
     char id[32];
     char name[4][64];
     int ref;                        /* the registry's reference of onSelect */
-} s_menuEntry[MENU_ENTRIES];
+} s_menuEntry[MENU_ENTRIES + 1];
 static int s_nMenuEntry;
 
 static struct {
@@ -3183,10 +3240,17 @@ int menuQuickDevStart(int track, int car);          /* menuquick.c */
 static void menuEntriesDrop(LUAMOD *m)
 {
     int i, n = 0;
-    for (i = 0; i < s_nMenuEntry; i++)
+    for (i = 0; i < s_nMenuEntry; i++) {
         if (s_menuEntry[i].m != m)
             s_menuEntry[n++] = s_menuEntry[i];
+        else
+            luaL_unref(m->L, LUA_REGISTRYINDEX, s_menuEntry[i].ref);
+    }
     s_nMenuEntry = n;
+    if (s_menuEntry[LUA_MENU_CHAMP].m == m) {
+        luaL_unref(m->L, LUA_REGISTRYINDEX, s_menuEntry[LUA_MENU_CHAMP].ref);
+        memset(&s_menuEntry[LUA_MENU_CHAMP], 0, sizeof(s_menuEntry[0]));
+    }
 }
 
 int luaMenuCount(void)
@@ -3198,7 +3262,7 @@ void luaMenuLabel(int i, char *out, int size)
 {
     const char *t;
     out[0] = 0;
-    if (i < 0 || i >= s_nMenuEntry)
+    if (i < 0 || (i >= s_nMenuEntry && i != LUA_MENU_CHAMP) || !s_menuEntry[i].m)
         return;
     t = s_menuEntry[i].name[luaLangIndex()];
     if (!t[0])
@@ -3209,12 +3273,12 @@ void luaMenuLabel(int i, char *out, int size)
 void luaMenuSelect(int i)
 {
     LUAMOD *m;
-    if (i < 0 || i >= s_nMenuEntry)
+    if (i < 0 || (i >= s_nMenuEntry && i != LUA_MENU_CHAMP))
         return;
     m = s_menuEntry[i].m;
     if (!m || !m->L || m->off || m->depth)
         return;
-    logLevel(5, "Lua: the main menu entry %s of the mod %s\n", s_menuEntry[i].id, m->name);
+    logLevel(5, "Lua: menu entry %s of the mod %s\n", s_menuEntry[i].id, m->name);
     lua_rawgeti(m->L, LUA_REGISTRYINDEX, s_menuEntry[i].ref);
     if (!lua_isfunction(m->L, -1)) {
         lua_pop(m->L, 1);
@@ -3223,18 +3287,49 @@ void luaMenuSelect(int i)
     pcallBudget(m, 0, 0, "onSelect");
 }
 
-/* rc.registerMenu{id =, name = <text or language table>, onSelect = function} */
+/* rc.registerMenu{id =, name = <text or language table>, screen = "main" or "championship", onSelect = function} */
 static int fnRegisterMenu(lua_State *L)
 {
     LUAMOD *m = modOf(L);
     const char *s;
-    int i, k, slot = -1;
+    int i, k, slot = -1, champ;
+    char names[4][64] = {{0}};
+    const char *screen;
     luaL_checktype(L, 1, LUA_TTABLE);
+    lua_getfield(L, 1, "screen");
+    screen = luaL_optstring(L, -1, "main");
+    champ = !strcmp(screen, "championship");
+    if (!champ && strcmp(screen, "main"))
+        return luaL_error(L, "rc.registerMenu: expected main or championship");
+    lua_pop(L, 1);
+    if (lua_getfield(L, 1, "onSelect") != LUA_TFUNCTION)
+        return luaL_error(L, "rc.registerMenu: onSelect must be a function");
+    /* Finish reading script fields before changing a slot or releasing its previous callback. */
+    lua_getfield(L, 1, "name");
+    for (k = 0; k < 4; k++) {
+        if (lua_type(L, -1) == LUA_TSTRING)
+            lstrcpynA(names[k], lua_tostring(L, -1), sizeof(names[k]));
+        else if (lua_istable(L, -1)) {
+            lua_getfield(L, -1, s_langCode[k]);
+            if (lua_type(L, -1) == LUA_TSTRING)
+                lstrcpynA(names[k], lua_tostring(L, -1), sizeof(names[k]));
+            lua_pop(L, 1);
+        }
+    }
+    lua_pop(L, 1);
     lua_getfield(L, 1, "id");
     s = lua_tostring(L, -1);
     if (!s || !keyOk(s) || strlen(s) >= sizeof(s_menuEntry[0].id))
         return luaL_error(L, "rc.registerMenu: id must be a name of letters, digits, _ . - (up to 31)");
-    for (i = 0; i < s_nMenuEntry; i++)
+    if (champ) {
+        slot = LUA_MENU_CHAMP;
+        if (s_menuEntry[slot].m && (s_menuEntry[slot].m != m || strcmp(s_menuEntry[slot].id, s))) {
+            logWarn("Lua: rc.registerMenu: the Championship slot is taken");
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+    }
+    for (i = 0; !champ && i < s_nMenuEntry; i++)
         if (s_menuEntry[i].m == m && !strcmp(s_menuEntry[i].id, s))
             slot = i;
     if (slot < 0) {
@@ -3246,33 +3341,16 @@ static int fnRegisterMenu(lua_State *L)
         }
         slot = s_nMenuEntry++;
         memset(&s_menuEntry[slot], 0, sizeof(s_menuEntry[slot]));
-    } else
+    } else if (s_menuEntry[slot].m)
         luaL_unref(L, LUA_REGISTRYINDEX, s_menuEntry[slot].ref);
     s_menuEntry[slot].m = m;
     lstrcpynA(s_menuEntry[slot].id, s, sizeof(s_menuEntry[slot].id));
     lua_pop(L, 1);
-    lua_getfield(L, 1, "name");
-    for (k = 0; k < 4; k++) {
-        s_menuEntry[slot].name[k][0] = 0;
-        if (lua_type(L, -1) == LUA_TSTRING)
-            lstrcpynA(s_menuEntry[slot].name[k], lua_tostring(L, -1), sizeof(s_menuEntry[slot].name[k]));
-        else if (lua_istable(L, -1)) {
-            lua_getfield(L, -1, s_langCode[k]);
-            if (lua_type(L, -1) == LUA_TSTRING)
-                lstrcpynA(s_menuEntry[slot].name[k], lua_tostring(L, -1), sizeof(s_menuEntry[slot].name[k]));
-            lua_pop(L, 1);
-        }
-    }
-    lua_pop(L, 1);
+    memcpy(s_menuEntry[slot].name, names, sizeof(names));
     if (!s_menuEntry[slot].name[0][0])
         lstrcpynA(s_menuEntry[slot].name[0], s_menuEntry[slot].id, sizeof(s_menuEntry[slot].name[0]));
-    lua_getfield(L, 1, "onSelect");
-    if (!lua_isfunction(L, -1)) {
-        s_nMenuEntry -= slot == s_nMenuEntry - 1;
-        return luaL_error(L, "rc.registerMenu: onSelect must be a function");
-    }
     s_menuEntry[slot].ref = luaL_ref(L, LUA_REGISTRYINDEX);
-    logLevel(5, "Lua: main menu entry %s registered by the mod %s\n", s_menuEntry[slot].id, m->name);
+    logLevel(5, "Lua: menu entry %s registered by the mod %s\n", s_menuEntry[slot].id, m->name);
     lua_pushboolean(L, 1);
     return 1;
 }
@@ -4750,6 +4828,73 @@ static void modeEvent(const char *name, int withInfo, double dt, int withDt)
         pcallBudget(m, 0, 0, name);
 }
 
+/* Only the values exposed by rc.career count as changes. In particular, ignore lap records and paint. */
+typedef struct CAREER {
+    const PLAYER *profile;
+    char name[16];
+    int cash, points, car;
+    int owned[3], parts[3][3], places[10];
+} CAREER;
+
+static void careerRead(CAREER *c)
+{
+    const PLAYER *p = plrGetCurrent();
+    int i;
+    memset(c, 0, sizeof(*c));
+    if (!p)
+        return;
+    c->profile = p;
+    lstrcpynA(c->name, p->name, sizeof(c->name));
+    c->cash = p->points;
+    c->points = p->score;
+    c->car = p->car + 1;
+    for (i = 0; i < 3; i++) {
+        c->owned[i] = !!p->cars[i].owned;
+        memcpy(c->parts[i], p->cars[i].value, sizeof(c->parts[i]));
+    }
+    for (i = 0; i < 10; i++)
+        if (p->tracks[i].place != 0x7fffffff)
+            c->places[i] = p->tracks[i].place + 1;
+}
+
+static int fnCareer(lua_State *L)
+{
+    CAREER c;
+    char name[64];
+    int i;
+    careerRead(&c);
+    if (!c.profile) {
+        lua_pushnil(L);
+        return 1;
+    }
+    lua_createtable(L, 0, 6);
+    fromGame(c.name, name, sizeof(name));
+    lua_pushstring(L, name);
+    lua_setfield(L, -2, "name");
+    setField(L, "cash", c.cash);
+    setField(L, "points", c.points);
+    setField(L, "car", c.car);
+    lua_createtable(L, 3, 0);
+    for (i = 0; i < 3; i++) {
+        lua_createtable(L, 0, 4);
+        lua_pushboolean(L, c.owned[i]);
+        lua_setfield(L, -2, "owned");
+        setField(L, "booster", c.parts[i][0]);
+        setField(L, "engine", c.parts[i][1]);
+        setField(L, "tires", c.parts[i][2]);
+        lua_rawseti(L, -2, i + 1);
+    }
+    lua_setfield(L, -2, "cars");
+    lua_createtable(L, 10, 0);
+    for (i = 0; i < 10; i++)
+        if (c.places[i]) {
+            lua_pushinteger(L, c.places[i]);
+            lua_rawseti(L, -2, i + 1);
+        }
+    lua_setfield(L, -2, "places");
+    return 1;
+}
+
 static void setFuncs(lua_State *L, const luaL_Reg *r)
 {
     luaL_setfuncs(L, r, 0);
@@ -4762,7 +4907,7 @@ static void pushSupportedEvents(lua_State *L)
     static const char *const events[] = {
         "onLoad", "onMenu", "onRaceStart", "onFrame", "onLap", "onCheckpoint", "onHit", "onWater", "onRespawn",
         "onObjectHit", "onRaceEnd", "onOptionChanged", "onBoost", "onJump", "onLand", "onLanding", "onOvertake",
-        "onCollision", "onDogAttack", "onPause", "onResume", "onChat", "onCountdown", "onProfile",
+        "onCollision", "onDogAttack", "onPause", "onResume", "onChat", "onCountdown", "onProfile", "onCareer",
         "onModeLoad", "onModeStart", "onModeFrame", "onModeTimer", "onModeEnd", "onModeEvent", "onRespawnBlocked",
 #ifdef RC_NATIVE_RENDER
         "onMenu3dFrame", "onReload",
@@ -4796,6 +4941,8 @@ static void openSandbox(LUAMOD *m)
         {"replaceTexture", fnReplaceTexture}, {"restoreTexture", fnRestoreTexture},
         {"restoreTextures", fnRestoreTextures}, {"weather", fnWeather}, {"registerWeather", fnRegisterWeather}, {"carLamps", fnCarLamps}, {"carPart", fnCarPart}, {"carTires", fnCarTires},
         {"checkpoint", fnCheckpoint},
+        {"career", fnCareer}, {"registerPage", luaRegisterPage}, {"updatePage", luaUpdatePage},
+        {"openPage", luaOpenPage}, {"closePage", luaClosePage}, {"messageBox", luaMessageBox},
 #ifdef RC_NATIVE_RENDER
         {"addLight", fnAddLight}, {"objectPose", fnObjectPose},
 #endif
@@ -4936,6 +5083,7 @@ static int reloadInPlace(LUAMOD *m)
     modeUnregisterOwner(m->name, m->zip);
     modCarUnregisterOwner(m->name, m->zip);
     menuEntriesDrop(m);
+    luaPagesDrop(m->L);
     modTrackUnregisterOwner(m->name, m->zip);
     weatherUnregisterOwner(m->name, m->zip);
     loopsStop(m);
@@ -5095,6 +5243,20 @@ int luaModsReload(void)
 /* ---- the events ---- */
 
 #define EACH_MOD(m) for (m = s_mods; m && m < s_mods + s_n; m++)
+
+static void careerFrame(void)
+{
+    static CAREER last;
+    CAREER now;
+    LUAMOD *m;
+    careerRead(&now);
+    if (!memcmp(&last, &now, sizeof(now)))
+        return;
+    memcpy(&last, &now, sizeof(last));
+    EACH_MOD(m)
+        if (getEvent(m, "onCareer"))
+            pcallBudget(m, 0, 0, "onCareer");
+}
 
 static void evCar(const char *name, int car, int nExtra, double a, double b)
 {
@@ -5484,7 +5646,7 @@ static const char *screenName(void)
         GMPPROC proc;
         const char *name;
     } k[] = {
-        {menuMainProc, "main"}, {menuOptionsProc, "options"}, {menuQuickProc, "quickrace"},
+        {luaPageProc, "modpage"}, {menuMainProc, "main"}, {menuOptionsProc, "options"}, {menuQuickProc, "quickrace"},
         {menuMultiProc, "multiplayer"}, {menuTwoPlayersProc, "twoplayers"}, {menuTwoSetupProc, "twosetup"},
         {menuPlayerProc, "players"}, {menuCreditsProc, "credits"}, {menuGhostProc, "ghost"},
         {menuGarageProc, "garage"}, {menuChampProc, "championship"}, {menuChampWinProc, "champwin"},
@@ -5591,8 +5753,10 @@ void luaModsFrame(float dt)
     const char *menu;
     if (!s_started)
         loadAll();
-    if (!s_n)
+    if (!s_n) {
+        luaPagesFrame();                         /* a reload may have removed the last page owner */
         return;
+    }
 #ifdef RC_NATIVE_RENDER
     if (hotReloadOn())                          /* (native renderer: [Mods] HotReload, auto = -dev as before) */
         hotReload();
@@ -5658,6 +5822,7 @@ void luaModsFrame(float dt)
     }
     if (s_inRace && !strcmp(raceState(), "racing"))
         overtakes();
+    careerFrame();
     menu = screenName();
     if (strcmp(menu, s_menu)) {
         lstrcpynA(s_menu, menu, sizeof(s_menu));
@@ -5712,6 +5877,7 @@ void luaModsFrame(float dt)
         loopsPlace(m);                          /* (API 1.4: the placed sounds follow their cars and the cameras) */
     pathFrame(dt);                              /* (API 1.4: rc.cameraPath) */
     modeContactsClear();
+    luaPagesFrame();                            /* apply script changes before the next input dispatch */
 }
 
 /* the HUD items of the frame: 800 x 600 virtual units stretched over the whole picture (the split screen's too; in

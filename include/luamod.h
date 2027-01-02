@@ -27,6 +27,7 @@ void luaEvObjectHit(int car, const char *name);     /* racers.c 0x534050 (a car 
 /* API 1.9: the mods' main menu entries (rc.registerMenu; src\game\menumain.c): the count (0 .. 2), entry i's label in
  * the game's code page, and its press */
 int luaMenuCount(void);
+#define LUA_MENU_CHAMP 2       /* separate slot after the two main-menu entries */
 void luaMenuLabel(int i, char *out, int size);
 void luaMenuSelect(int i);
 void luaEvWater(int car);                           /* racers.c 0x508b80 (the car came into the water) */

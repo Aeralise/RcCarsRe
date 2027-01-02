@@ -43,6 +43,7 @@
 #define CH_INFO 0x778
 #define CH_NEW 0x773
 #define CH_TRAIN 0x774
+#define CH_MOD 0x77f
 
 static int s_page;                      /* 0x149eea0 */
 static float s_itemHeight = 0.13511133f;        /* 0x56e3b8 (0x3e0a5ca6, then dlgCHAMP tableMainItemHeight) */
@@ -448,6 +449,20 @@ static void newChampionship(GMPGROUP *g)
     refresh(g);
 }
 
+/* Refresh the optional slot when returning from a page after a script reload. */
+static void modButton(GMPGROUP *g)
+{
+    char name[64];
+    GMPADDR *a = gmpGroupFind(g, GMR_BTN, CH_MOD);
+    luaMenuLabel(LUA_MENU_CHAMP, name, sizeof(name));
+    if (a && !name[0])
+        gmpDestroyAddressPtr(a);
+    else if (a)
+        gmrButtonSetText(a, (UINT_PTR)name);
+    else if (name[0])
+        gmrDialogButton(g, 5, (UINT_PTR)name, CH_MOD, 1, 0, 0);
+}
+
 /* @ 0x4be260 */
 int menuChampProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self)
 {
@@ -460,6 +475,7 @@ int menuChampProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self
         gmrDialogButton(g, 1, 0x2720, 0x770, 1, 0, 1);
         gmrDialogButton(g, 2, 0x2721, 0x771, 1, 0, 1);
         gmrDialogButton(g, 3, 0x2744, 0x772, 1, 0, 0);
+        modButton(g);
         gmrDialogButton(g, 6, 0x2746, CH_TRAIN, 1, 1, 0);
         g_gameFlags |= 0x100;                   /* 0x4be37f */
         gsSetMode(5);
@@ -477,9 +493,14 @@ int menuChampProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self
         if (!(p = plrGetCurrent()))
             return 0;
         gmrPlayerCardSet(g, p, 0);
+        modButton(g);
         raceButtonState(g);
         break;
     case GMP_NOTIFY:
+        if (from && from->nmb == CH_MOD) {
+            luaMenuSelect(LUA_MENU_CHAMP);
+            return 0;
+        }
         if (!notify(g, from))
             return 0;
         break;
