@@ -11,7 +11,7 @@ játék fájljait, egy kivétellel: egy játékmód szkriptje (6. fejezet, API 1
 szabályait (egyelőre egyjátékos módban).
 
 A nyelv a [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, MIT-licenc, lásd
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ez a leírás az API **1.30**-as verziójáé (`RcCarsRe.exe`). A 0.4.0-s exe
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ez a leírás az API **1.31**-es verziójáé (`RcCarsRe.exe`). A 0.4.0-s exe
 csak Direct3D 11-es, VR (OpenXR) és Vulkan nélkül: a lenti VR-megjegyzések csak a VR-t tartalmazó buildekre vonatkoznak.
 
 ## 1. Áttekintés
@@ -100,9 +100,10 @@ A `car` az autó sorszáma, 1 .. `rc.race().cars`. A `results` helyezési sorren
 
 | Függvény | Visszaad |
 |---|---|
-| `rc.version` | az API verziója: `"1.30"` az `RcCarsRe.exe`-ben, `"1.25"` a natív Direct3D 11 megjelenítő nélküli buildekben (Vulkan / VR, Linux). Ezekből hiányoznak az 1.26 és az 1.27 függvényei és eseményei, és az 1.28 eső- és hómezőinek többsége nem hat bennük; amit az 1.29 és az 1.30 hozott, az minden buildben megvan |
+| `rc.version` | az API verziója: `"1.31"` az `RcCarsRe.exe`-ben, `"1.25"` a natív Direct3D 11 megjelenítő nélküli buildekben (Vulkan / VR, Linux). Ezekből hiányoznak az 1.26 és az 1.27 függvényei és eseményei, és az 1.28 eső- és hómezőinek többsége nem hat bennük; amit az 1.29, az 1.30 és az 1.31 hozott, az minden buildben megvan |
 | `rc.events` | (1.29) az exe által hívott események halmazként: `{onLoad = true, onLap = true, ...}`, a 6. fejezet játékmód-eseményeivel együtt. Amit nem hív, az `nil`, például a natív megjelenítő nélkül az `rc.events.onMenu3dFrame` |
 | `rc.modName` | a mod neve |
+| `rc.mods()` | (1.31) az összes mod listája, és hogy kell-e újraindítani a játékot (6b. fejezet, „Magát kikapcsoló mod”) |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = a HUD versenyórája másodpercben (a rajt előtt -1). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (az 1. játékos célba ért), `results` |
 | `rc.checkpoint(n)` | (1.18) a pálya `n`-edik checkpointja (1 = `cp_1`, a rajt-/célvonal; ugyanaz a szám, mint az `onCheckpoint` `index`-e) `{index, name, x, y, z, distance}` táblaként: `name` = a jelölő neve (`"cp_2"`), `x, y, z` = a helye ugyanabban a világkoordinátában, mint az `rc.car` autóié, `distance` = a pálya mentén mért távolság a `cp_1`-től, méterben. `nil` versenyen kívül, vagy ha a pályának nincs ilyen számú checkpointja; a számuk `rc.race().checkpoints`. A `checkpoints = false` játékmódban is megvannak, csak nem használja őket |
 | `rc.car(i)` | `{index, x, y, z, speed, gear, lap, lapTime, bestLap, raceTime, place, isPlayer, isAi, isGhost, player, finished, name}` vagy `nil`. `speed` km/h-ban; `player` = 1 / 2 egy játékos autójánál; `raceTime` = az autó ideje a rajt óta (megáll, amikor az autó célba ér); (1.8) `airTime` = másodpercek azóta, hogy az autó valamelyik kereke utoljára földet ért (a földön 0), `vy` = a függőleges sebessége m/s-ban (esés közben negatív); az ellenfeleknél mindkettő 0; (1.9) `dir` és `up` = az autó előre és felfelé mutató tengelye `{x, y, z}` alakban, `spin` = a szögsebessége rad/s-ban a világ tengelyei körül (az ellenfeleknél 0); (1.25) `trick` = `{active, pitch, roll, yaw}` egy játékos autójánál ezen a gépen: `active` = egyik kerék sem ér földet; a mostani levegőben töltött idő fordulatai (földetérés után az utolsóé, a következő elrugaszkodásig) teljes fordulatban, előjelesen, a test saját koordináta-rendszerében mért forgásából az elrugaszkodás óta: `pitch` + = az orra lefelé (előre szaltó), `roll` + = a teteje jobbra, `yaw` + = az orra jobbra; a többi autónál nullák |
@@ -674,6 +675,52 @@ egérrel, görgővel és kontrollerrel is kezelhető. A HUD az oldal fölé rajz
   Profilváltáskor vagy adatváltozáskor az `onCareer()` képkockánként egyszer fut. Itt kérj új másolatot.
   Az `onProfile` az új bajnokság megerősítését változatlan adatoknál is jelzi.
 
+### Magát kikapcsoló mod (1.31)
+
+Egy mod megnézheti a többi modot, és kikapcsolhatja magát, például ha csak egyedül működik:
+
+```lua
+local function reasonToStayOff()
+  local mods, needsRestart = rc.mods()
+  if needsRestart then
+    return {en = "Restart the game first.", hu = "Előbb indítsd újra a játékot."}
+  end
+  for _, mod in ipairs(mods) do
+    if mod.loaded and not mod.own then
+      return {en = "My mod does not run together with\n" .. mod.title .. ".",
+              hu = "A modom nem fut együtt ezzel:\n" .. mod.title .. "."}
+    end
+  end
+end
+
+function onLoad()
+  local reason = rc.disableSelf and reasonToStayOff()
+  if reason then
+    rc.disableSelf(reason)
+    return
+  end
+  -- itt indul a mod
+end
+```
+
+| Függvény | Mit csinál |
+|---|---|
+| `rc.mods()` | a `mods, needsRestart` értékeket adja vissza. `mods` = az összes mod a Modok képernyő sorrendjében, a legfelső az első, a szkript nélküliek is, mindegyik `{name, title, loaded, own}` alakban. `name` = a mappa neve, vagy az archívumé `.zip` nélkül, ahogy az `rc.modName`-ben; `title` = a `mod.ini` `Name` értéke, ha nincs, a `name`; `loaded` = `false`, ha a mod ki van kapcsolva; `own` = `true` a hívó modnál. `needsRestart` = `true`, ha a csak induláskor olvasott fájlok (`*.gm`, `RCCars.sb`, `Interface.sb`, `RaceTextures.sb`, `Splines\`) megváltoztak a játék indítása óta |
+| `rc.disableSelf(notice)` | kikapcsolja a hívó modot, ahogy a Modok képernyőn a kikapcsolás és az Alkalmaz, majd üzenetablakban megmutatja a `notice` szövegét (szöveg vagy nyelvi táblázat). `notice` nélkül nincs ablak |
+
+- Az `rc.mods()` minden híváskor újra beolvassa a listát. Az `onLoad`-ban és a menükben használd, ne minden képkockában.
+- Az `rc.disableSelf` után a futó függvény még végigfut. Ezután a mod szkriptjei bezárulnak: nem kapnak több
+  eseményt, és semmit sem rajzolnak.
+- A többi egy menüre vár: a mod bekerül az `RcCarsRe.ini` `ModsDisabled` listájába, a modok újratöltődnek, és megnyílik
+  az üzenet. Verseny közben és hálózati játékban ez a kilépésig vár, és a mod többi fájlja (képek, hangok) addig
+  használatban marad. A `ModOrder` és a többi mod nem változik.
+- A Modok képernyőn az Alkalmaz után a mod kapcsolója kikapcsolt állásban van, és a „Modok alkalmazva” helyett az üzenet
+  jelenik meg. Üzenet nélkül a „Modok alkalmazva” látszik.
+- Az üzenet legfeljebb 255 karakter, a többi lemarad. Az ablak nem tördeli a hosszú sorokat: törd meg őket `\n`-nel.
+  Három sor fér el.
+- A játékos a Modok képernyőn újra bekapcsolhatja a modot. Ekkor az `onLoad` lefut, és újra dönt.
+- Ha két mod egymást utasítja el, mindkettő kikapcsol, és az üzeneteik egymás után jelennek meg.
+
 ### Hozzáadott pályák (1.10)
 
 ```lua
@@ -893,6 +940,7 @@ semmi sem változik. Az RcCarsRe-Blender bővítmény megírja őket (`scripts\t
 - Idő: eseményhívásonként `LuaBudget` Lua utasítás. Az egy könyvtári híváson belüli hosszú munkát (például egy
   hatalmas `string.rep` vagy egy bonyolult minta) az utasításszámlálás nem méri; maradjanak egyszerűek a szkriptek.
 - A szkriptek soha nem írnak játékfájlt, modfájlt vagy játékosmentést; csak a mod beállítás- és statisztikafájlja íródik.
+  Az `rc.disableSelf` a modot az `RcCarsRe.ini` `ModsDisabled` listájához adja.
 
 ## 8. Hibakezelés
 

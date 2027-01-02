@@ -22,7 +22,8 @@
  * them into g_modern, shows "Applying mods..." over the screen for two frames, then reloads (modreload.c
  * modsApplyLive: the mod table, textures, sounds, music, settings, texts, fonts, faces, scripts) and tells "Mods
  * applied" (and whether start-only files changed: *.gm, RCCars.sb, Interface.sb, RaceTextures.sb, Splines\). Apply
- * without a change still reloads (a mod's files may have been edited).
+ * without a change still reloads (a mod's files may have been edited). A mod that disables itself during the reload
+ * (moddisable.c) is on Off afterwards, and its notice takes the place of "Mods applied".
  * Refresh: both mods folders listed again (modfs.c modsListScan; nothing is loaded): new mods come below the list,
  * switched on, removed ones go, every mod's counts are made again; the order and the on / off switches not applied
  * yet are kept for the mods still there. They take effect with Apply.
@@ -46,6 +47,7 @@
 #include "racelogic.h"
 #include "modfs.h"
 #include "modreload.h"
+#include "moddisable.h"
 #include "modern.h"
 
 #define ROWS 8                      /* the list's visible rows (modern 2026-12-10: 8, room for the version's row) */
@@ -148,6 +150,8 @@ static const float s_frame[4] = {0.075f, 0.15f, 0.7f, 0.855f}; /* (left: clear o
 static MODSTAT *s_stat;             /* every mod found (modsListGet, or Refresh's modsListScan) */
 static int s_n;
 static int s_loaded;                /* s_stat read */
+static unsigned s_epoch;            /* modsReloadEpoch when it was */
+static int s_open;                  /* the screen is on the stack, perhaps under another one */
 static int *s_order, *s_on;         /* the state applied last (or the start's): list position -> mod, mod -> on */
 static int *s_wOrder, *s_wOn;       /* the screen's working state */
 static int s_master, s_wMaster;     /* [Mods] Mods */
@@ -181,6 +185,11 @@ static const char *text(int t)
 UINT_PTR menuModsLabel(void)
 {
     return (UINT_PTR)text(T_MODS);
+}
+
+int menuModsOpen(void)
+{
+    return s_open;
 }
 
 static void freeList(void)
@@ -220,8 +229,10 @@ static int loadList(void)
 {
     MODSTAT *st;
     int i, n;
-    if (s_loaded)
+    if (s_loaded && s_epoch == modsReloadEpoch())
         return s_n > 0;
+    freeList();
+    s_epoch = modsReloadEpoch();
     s_loaded = 1;
     s_dirty = 0;
     s_master = s_wMaster = g_modern.mods;
@@ -430,17 +441,6 @@ static int changed(void)
     return 0;
 }
 
-/* a mod's name for the ini lists: "A.zip" for an archive; "A" for a folder ("A\" when an archive A is there too) */
-static void token(int i, char *out, int size)
-{
-    int k, both = 0;
-    for (k = 0; k < s_n; k++)
-        if (k != i && s_stat[k].zip != s_stat[i].zip && !_stricmp(s_stat[k].name, s_stat[i].name))
-            both = 1;
-    _snprintf(out, size, "%s%s", s_stat[i].name, s_stat[i].zip ? ".zip" : both ? "\\" : "");
-    out[size - 1] = 0;
-}
-
 /* the mod of the list (index into s_stat) with that name / zip, -1 none */
 static int findMod(const MODSTAT *list, int n, const MODSTAT *m)
 {
@@ -523,6 +523,31 @@ static void refreshList(GMPGROUP *g)
     }
 }
 
+static void openBox(GMPGROUP *g, const char *message)
+{
+    s_box = 1;
+    s_boxClosed = 0;
+    s_boxAt = platTickCount();
+    gmrMessageBox(g, (UINT_PTR)message, 0x2710, 0, ID_BOX);
+}
+
+/* the next notice of a mod that disabled itself in the screen's box; 0: there is none */
+static int openNotice(GMPGROUP *g)
+{
+    char notice[MODS_NOTICE_MAX], format[2 * MODS_NOTICE_MAX], *out = format;
+    const char *in;
+    if (!modsDisableNotice(notice))
+        return 0;
+    for (in = notice; *in; in++) {
+        if (*in == '%')             /* gmrMessageBox takes its text as a format */
+            *out++ = '%';
+        *out++ = *in;
+    }
+    *out = 0;
+    openBox(g, format);
+    return 1;
+}
+
 /* Apply: the working state into RcCarsRe.ini (when it differs) and into g_modern, then "Applying mods..." and,
  * two frames later (applyNow), the live reload */
 static void apply(GMPGROUP *g)
@@ -536,7 +561,7 @@ static void apply(GMPGROUP *g)
             return;
         off = order + cap;
         for (i = 0; i < s_n; i++) {
-            token(s_wOrder[i], tok, sizeof(tok));
+            modsListToken(s_stat, s_n, s_wOrder[i], tok, sizeof(tok));
             if (i)
                 strcat(order, ",");
             strcat(order, tok);
@@ -551,10 +576,7 @@ static void apply(GMPGROUP *g)
                    (int)sizeof(g_modern.modOrder) - 1);
         if (!modernSaveMods(s_wMaster, order, off)) {
             memFree(order);
-            s_box = 1;
-            s_boxClosed = 0;
-            s_boxAt = platTickCount();
-            gmrMessageBox(g, (UINT_PTR)text(T_FAIL), 0x2710, 0, ID_BOX);
+            openBox(g, text(T_FAIL));
             return;
         }
         g_modern.mods = s_wMaster;          /* (modfs reads these: the live reload takes the new state) */
@@ -574,18 +596,15 @@ static void applyNow(GMPGROUP *g)
     s_applying = 0;
     memset(&r, 0, sizeof(r));
     modsApplyLive(&r);
-    freeList();
-    s_loaded = 0;
+    modsDisableRequested(&r);
     loadList();
     s_rows = s_n < ROWS ? s_n : ROWS;
     if (s_sel >= s_n)
         s_sel = s_n - 1;
     scrollTo(s_top);
     refresh(g);
-    s_box = 1;
-    s_boxClosed = 0;
-    s_boxAt = platTickCount();
-    gmrMessageBox(g, (UINT_PTR)text(r.restart ? T_BOX_RESTART : T_BOX), 0x2710, 0, ID_BOX);
+    if (!openNotice(g))
+        openBox(g, text(r.restart ? T_BOX_RESTART : T_BOX));
 }
 
 /* "Applying mods..." over the screen, in the message box's look (0x4cb930: the dimmed screen, the `messagebox`
@@ -889,11 +908,15 @@ int menuModsProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self)
     (void)self;
     switch (msg) {
     case GMP_INIT_DIALOG:
+        s_open = 1;
         loadList();
         s_applying = 0;
         s_box = 0;
         build(g);
         logLevel(5, "Mods screen: %i mod(s)\n", s_n);
+        break;
+    case GMP_TERM_DIALOG:
+        s_open = 0;
         break;
     case GMP_TIMER:                     /* the chosen mod follows the focused row (keys, mouse) */
         testBox(g);
@@ -927,10 +950,10 @@ int menuModsProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self)
     case GMP_NOTIFY:
         notify(g, from);
         break;
-    case 0x266:                         /* the message box after Apply closed: back to the main menu (the test aid
-                                         * goes on with its steps instead) */
+    case 0x266:                         /* the message box after Apply closed: the next notice, or back to the main
+                                         * menu (the test aid goes on with its steps instead) */
         s_box = 0;
-        if (!getenv("RCCARSRE_MODSTEST"))
+        if (!openNotice(g) && !getenv("RCCARSRE_MODSTEST"))
             gmrDialogTimer(g, 0.5f, 0x268, NULL, 0x26b, NULL);
         break;
     case 0x26a:                         /* (modern Lua) slid out for the settings page: it goes on top; this

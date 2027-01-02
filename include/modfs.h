@@ -95,6 +95,9 @@ int modsListCount(void);
 /* the counts of a mod that is not loaded are made at its first call (its files listed and checked) */
 int modsListGet(int pos, MODSTAT *out);
 const char *modsListFolder(int place);
+/* mod i of such a list as [Mods] ModOrder / ModsDisabled name it: "A.zip" for an archive; "A" for a folder ("A\" when
+ * an archive A is there too) */
+void modsListToken(const MODSTAT *list, int n, int i, char *out, int size);
 
 /* rebuild only, modern Lua scripting (src\modern\luamod.c): a mod's own files, by its index (0 .. modsOwnCount() - 1,
  * 0 the lowest priority); only loaded mods answer. Relative paths, lower case keys with backslashes. */

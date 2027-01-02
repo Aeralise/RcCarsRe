@@ -99,6 +99,7 @@ int gmrCarsCommShow(GMPGROUP *g, int on);                                       
 /* modern, not in the original ([Mods] ModsMenu): the main menu's Mods screen (src\game\menumods.c) */
 int menuModsProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self);
 UINT_PTR menuModsLabel(void);       /* "Mods" in the game's language */
+int menuModsOpen(void);             /* the Mods screen is open, perhaps under its Settings page */
 int menuModsTestReenter(float dt);  /* test aid RCCARSRE_MODSTEST: the main menu opens the Mods screen again */
 /* modern, the Mods screen's per-mod Settings page of the Lua options (src\game\menumodopts.c) */
 int menuModOptsProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self);

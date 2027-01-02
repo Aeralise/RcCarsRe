@@ -10,7 +10,7 @@ Scripts cannot change the race, the cars or the game's files, with one exception
 (chapter 6, API 1.4) runs the rules of its own races (single player, and since API 1.5 network races too).
 
 The language is [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, MIT licence, see
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.30** (`RcCarsRe.exe`). The 0.4.0 exe is
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.31** (`RcCarsRe.exe`). The 0.4.0 exe is
 Direct3D 11 only, without VR (OpenXR) or Vulkan: the VR notes below apply only to builds that have VR.
 
 ## 1. Overview
@@ -109,9 +109,10 @@ For a function, check the function itself (`if rc.addLight then`).
 
 | Function | Returns |
 |---|---|
-| `rc.version` | the API version string: `"1.30"` in `RcCarsRe.exe`, `"1.25"` in the builds without the native Direct3D 11 renderer (Vulkan / VR, Linux). Those lack the functions and events of 1.26 and 1.27, and most of the rain and snow fields of 1.28 have no effect there; what 1.29 and 1.30 added is in every build |
+| `rc.version` | the API version string: `"1.31"` in `RcCarsRe.exe`, `"1.25"` in the builds without the native Direct3D 11 renderer (Vulkan / VR, Linux). Those lack the functions and events of 1.26 and 1.27, and most of the rain and snow fields of 1.28 have no effect there; what 1.29, 1.30 and 1.31 added is in every build |
 | `rc.events` | (1.29) the events this exe calls, as a set: `{onLoad = true, onLap = true, ...}`, with the game mode events of chapter 6. An event it does not call is `nil`, e.g. `rc.events.onMenu3dFrame` without the native renderer |
 | `rc.modName` | the mod's name |
+| `rc.mods()` | (1.31) the list of all mods, and whether the game needs a restart (chapter 6b, "A mod that switches itself off") |
 | `rc.race()` | `{track, trackIndex, laps, time, state, cars, mode, checkpoints}`. `time` = the HUD's race timer in seconds (-1 before GO). `state` = `menu`, `prestart`, `racing`, `paused`, `finished` (player 1 finished), `results` |
 | `rc.checkpoint(n)` | (1.18) the track's checkpoint `n` (1 = `cp_1`, the start/finish line; the same number as `onCheckpoint`'s `index`) as `{index, name, x, y, z, distance}`: `name` = its mark's name (`"cp_2"`), `x, y, z` = its place in the same world coordinates as `rc.car`'s, `distance` = metres along the track from `cp_1`. `nil` outside a race or for a number the track has no checkpoint for; their count is `rc.race().checkpoints`. A game mode with `checkpoints = false` still has them, only unused |
 | `rc.car(i)` | `{index, x, y, z, speed, gear, lap, lapTime, bestLap, raceTime, place, isPlayer, isAi, isGhost, player, finished, name}` or `nil`. `speed` in km/h; `player` = 1 / 2 for a player's car; `raceTime` = the car's time since GO (it stops when the car finishes); (1.8) `airTime` = seconds since a wheel of the car last touched the ground (0 on the ground) and `vy` = its vertical speed in m/s (negative while it falls); both are 0 for the opponents; (1.9) `dir` and `up` = the car's forward and up axes as `{x, y, z}`, `spin` = its angular velocity in rad/s about the world's axes (0 for the opponents); (1.25) `trick` = `{active, pitch, roll, yaw}` of a player's car on this PC: `active` = no wheel touches; the turns of the current airtime (the last one after the touchdown, until the next take-off) in full turns, signed, counted from the body's rotation in its own frame since the take-off: `pitch` + = the nose down (a forward flip), `roll` + = the top to the right, `yaw` + = the nose to the right; zeros for the other cars |
@@ -687,6 +688,52 @@ rc.registerMenu{id = "route", name = "Route", screen = "championship",
   in `onCareer()`. Several changes in one frame give one event. Use `onProfile` for a confirmed championship reset
   even when the values stay the same.
 
+### A mod that switches itself off (1.31)
+
+A mod can look at the other mods and switch itself off, for example when it only works alone:
+
+```lua
+local function reasonToStayOff()
+  local mods, needsRestart = rc.mods()
+  if needsRestart then
+    return {en = "Restart the game first.", pl = "Najpierw uruchom grę ponownie."}
+  end
+  for _, mod in ipairs(mods) do
+    if mod.loaded and not mod.own then
+      return {en = "My mod does not run together with\n" .. mod.title .. ".",
+              pl = "Mój mod nie działa razem z modem\n" .. mod.title .. "."}
+    end
+  end
+end
+
+function onLoad()
+  local reason = rc.disableSelf and reasonToStayOff()
+  if reason then
+    rc.disableSelf(reason)
+    return
+  end
+  -- the mod starts here
+end
+```
+
+| Function | What it does |
+|---|---|
+| `rc.mods()` | returns `mods, needsRestart`. `mods` = every mod in the Mods screen's order, the top one first, also those without scripts, each as `{name, title, loaded, own}`. `name` = the folder's name or the archive's without `.zip`, as in `rc.modName`; `title` = the `Name` of its `mod.ini`, else `name`; `loaded` = `false` for a mod that is off; `own` = `true` for the calling mod. `needsRestart` = `true` when files that are read only at the start (`*.gm`, `RCCars.sb`, `Interface.sb`, `RaceTextures.sb`, `Splines\`) have changed since the game started |
+| `rc.disableSelf(notice)` | switches the calling mod off, as Off and Apply on the Mods screen do, then shows `notice` (a text or a language table) in a message box. Without `notice` there is no box |
+
+- `rc.mods()` reads the list again at every call. Use it in `onLoad` and in menus, not in every frame.
+- After `rc.disableSelf` the running function still goes on to its end. Then the mod's scripts are closed: they get no
+  further event and draw nothing.
+- The rest waits for a menu: the mod goes into `ModsDisabled` in `RcCarsRe.ini`, the mods are loaded again and the
+  notice opens. During a race and in a network game it waits until you have left, and the mod's other files (pictures,
+  sounds) stay in use until then. `ModOrder` and the other mods do not change.
+- After Apply on the Mods screen, the mod's switch is on Off and the notice takes the place of "Mods applied". Without
+  a notice, "Mods applied" is shown.
+- A notice has at most 255 characters, the rest is cut off. The box does not wrap long lines: break them with `\n`.
+  There is room for three lines.
+- The player can switch the mod on again on the Mods screen. Its `onLoad` then runs and decides again.
+- Two mods that refuse each other are both switched off, and their notices come one after the other.
+
 ### Added tracks (1.10)
 
 ```lua
@@ -905,7 +952,7 @@ RcCarsRe-Blender add-on writes them for you (`scripts\track_<level>.lua`, `scrip
 - Time: `LuaBudget` Lua instructions per event call. Long work inside one library call (for example a huge
   `string.rep` or a complex pattern) is not counted by instructions; keep scripts simple.
 - Scripts never write game files, mod files or player saves; the only files written are the mod's settings and
-  statistics files.
+  statistics files. `rc.disableSelf` adds the mod to `ModsDisabled` in `RcCarsRe.ini`.
 
 ## 8. Error handling
 
