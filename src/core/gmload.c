@@ -244,7 +244,7 @@ static int loadStep(GMPADDR *self)
             return -1;
         logMsg("Loading map %s...", s_map.name);
         break;
-    case 2:                                     /* SOUNDOFF: 0x4837f0(1) comes with the sound */
+    case 2:                                     /* SOUNDOFF: 0x4837f0(1) is not rebuilt */
         break;
     case 5:                                     /* USER_BEFORE */
     case 7:                                     /* SHOW_SPLASH */
@@ -270,12 +270,12 @@ static int loadStep(GMPADDR *self)
         break;
     case 17:                                    /* SETUP_MODEL */
         modpMeshSetTexPtr(s_map.model, 3);
-        /* modpMeshSetWeightRef: the bone references come with the characters */
+        /* modpMeshSetWeightRef: the bone references are set for the prototypes only (scene.c) */
         modpTRSCalcLTM(s_map.model);
         modSetStateYes(s_map.root ? s_map.root : s_map.model, 0x2000, MOD_ANY);
         break;
     case 19:                                    /* LEVEL_AUTOEXEC 0x48d730: the lines of the level's Autoexec.gm
-                                                 * to the console ('&CMD'); comes with the SCRI kind */
+                                                 * to the console ('&CMD'); not rebuilt */
         logLevel(5, "GLOA: %s: the level's Autoexec.gm is not run yet\n", s_map.name);
         break;
     case 24: {                                  /* SCAN_TEX: the level's textures, not loaded yet (state 0x80) */
@@ -309,7 +309,7 @@ static int loadStep(GMPADDR *self)
         ok = mod2ConvertEnv(s_map.model, g_scene);
         break;
     case 34:                                    /* PREPARE_ENV: its matrices (0x44f850; the face planes 0x4504b0
-                                                 * come with the collision) */
+                                                 * are the collision's) */
         logMsg("Preparing environment...");
         scenePrepareEnv(g_scene);
         break;
@@ -356,7 +356,7 @@ static int loadStep(GMPADDR *self)
             return -1;
         break;
 #endif
-    case 47:                                    /* SEND_INIT (the sounds, 0x496000, come with the sound) */
+    case 47:                                    /* SEND_INIT (0x496000: not rebuilt, a channel loads its sounds) */
         ok = gmpBroadcast(GMP_INIT, NULL, 0x20, self, NULL, NULL);
         break;
     case GLOA_LAST:

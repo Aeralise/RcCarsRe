@@ -1,4 +1,4 @@
-/* the native renderer (RC_NATIVE_RENDER), [Surfaces] DepthDirt: the dirt on the cars with a thickness (src\native\ndirt.c). New code,
+/* the native renderer (RC_NATIVE_RENDER), [Cars] DepthDirt: the dirt on the cars with a thickness (src\native\ndirt.c). New code,
  * not in the original game, whose dirt is two flat pictures blended over the body (0x508060, cardirt.c). */
 #ifndef NDIRT_H
 #define NDIRT_H

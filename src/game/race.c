@@ -2,8 +2,8 @@
  * championship and AI layout tables when it is created (game event 0xb) and runs the race (frame update
  * 0x4ea440, map setup 0x6b, results, finish); the tables answer which tracks a player may race. Rebuilt so far:
  * the address's creation and end with the tables, the start checks, and the messages of a race: the map's
- * checkpoints (0x6b), the racer table (0x6d), the frame (3), the start (0x259) and a car over the line (0x25a);
- * the logic itself is src\game\racelogic.c. Not rebuilt: the network part (0x25b), the debug draw (0x68). */
+ * checkpoints (0x6b), the racer table (0x6d), the frame (3), the start (0x259), a car over the line (0x25a) and
+ * the network's race table (0x25b); the logic itself is src\game\racelogic.c. Not rebuilt: the debug draw (0x68). */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>

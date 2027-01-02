@@ -1,4 +1,4 @@
-/* Shadows=realtime (RcCarsRe.ini [Modern]; not in the original, which has no rendered shadow and no light
+/* Shadows=realtime (RcCarsRe.ini [Lighting]; not in the original, which has no rendered shadow and no light
  * direction for shadows: research\graphics\shadows.md, section 9 is this design).
  * A shadow map per view, in the Direct3D 11 layer (d3d8emu.c d8Shadow*):
  *  - casters: the dynamic objects only: every car (the AI's too) with its antenna, the stones, people, seagulls,

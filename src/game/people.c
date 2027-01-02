@@ -13,7 +13,7 @@
  * of the two textures is missing.
  *
  * Interim (not rebuilt):
- *  - the handler is not the original's dispatch table; the game's post procedure part is objPost (lvlobj.c);
+ *  - the handler is not the original's dispatch table; the game's post procedure part is lvlObjPost (lvlobj.c);
  *  - the reaction to cars 0x511800 is rebuilt (2026-11-17, CUT_CONTENT A14): notice 0x5110b0, kick 0x5115e0
  *    "Pendal", turning to the car 0x510bb0, the car's side 0x4f3790 -> 0x4f35e0; grab / carry / throw 0x511360 /
  *    0x510d00 "Brosok" (1 time in 5 with the car within 0.8, when there is headroom 0x511010 and the car is not a

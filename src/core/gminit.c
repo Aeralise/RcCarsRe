@@ -234,7 +234,7 @@ static void gmInitStep(GMPADDR *self)
             r = r == 1;
         break;
     case 105:                                   /* _GM_INIT_AUTOEXEC_GM ("Loading autoexec.gm" on the console,
-                                                 * which comes with the interface); its result does not count */
+                                                 * which is not rebuilt); its result does not count */
         logLevel(5, "Loading autoexec.gm\n");
         gmRunScript("autoexec.gm");
         break;
@@ -569,7 +569,7 @@ static int gmMain(const char *cmdLine)
     platWatchStart();               /* (Linux diagnostics) the stall watchdog, src\plat\crash_posix.c */
 #endif
     modernLoad();
-    netCfgLoad();                   /* modern: [Modern] Net*, an instance's overlay */
+    netCfgLoad();                   /* modern: the ini's Net* keys, an instance's overlay */
     parseCmdLine(cmdLine);
     devInit();                      /* modern: -dev's console window and Saves\Dev (nothing without -dev) */
     modsInit();                     /* modern: the mods folder (src\modern\modfs.c), before any game file is read */

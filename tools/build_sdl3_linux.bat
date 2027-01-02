@@ -1,8 +1,8 @@
 @echo off
 rem Cross-builds SDL 3.4.20 (third_party\sdl3, zlib, unmodified) for x86_64 Linux with Zig (_re\tools\zig, MIT):
-rem out\linux\sdl3\libSDL3.so.0 - the LINK-TIME stand-in for the Linux link probe (tools\linux_link.bat). There are
-rem no X11 / Wayland / ALSA / PulseAudio / PipeWire headers here, so this library has only SDL's console-build
-rem drivers (offscreen / dummy video, dummy / disk audio); its exported API and symbol versions are SDL's, so a
+rem out\linux\sdl3\libSDL3.so.0 - the LINK-TIME stand-in for build_game_linux.bat and the Linux link probe
+rem (tools\linux_link.bat). There are no X11 / Wayland / ALSA / PulseAudio / PipeWire headers here, so this library has
+rem only SDL's console-build drivers (offscreen / dummy video, dummy / disk audio); its exported API and symbol versions are SDL's, so a
 rem program linked against it runs with the system's / Steam Runtime's libSDL3.so.0 on the Steam Deck. A full Linux
 rem SDL (X11 + Wayland + PipeWire, loaded dynamically) needs those headers: see _re\research\reimpl\linux.md.
 setlocal

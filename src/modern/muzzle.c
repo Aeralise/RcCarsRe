@@ -1,4 +1,4 @@
-/* MuzzleFlash=1 (RcCarsRe.ini [Modern], default 1; added 2026-11-15; not in the original, whose guards and Btr fire
+/* MuzzleFlash=1 (RcCarsRe.ini [Graphics], default 1; added 2026-11-15; not in the original, whose guards and Btr fire
  * their bursts (src\game\burst.c, 0x52d6f0) with no flash at all: 0 keeps that).
  *  - at each shot of a burst that makes a shot record (the host / a single game: 0x52db70's shot whose ray met the
  *    level; a client: each host's shot of net id 3, 0x3f3) a flash at the muzzle: the vertex of the shooter's barrel

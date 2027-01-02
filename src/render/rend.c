@@ -501,7 +501,7 @@ void rendCamBegin(R3D_CAMERA *cam)
     s_inCam = 1;
 }
 
-/* @ 0x457060  the transparent polygons (0x45bee0), the decals (0x45bf60: not rebuilt) and the particle list
+/* @ 0x457060  the transparent polygons (0x45bee0), the decals (0x45bf60) and the particle list
  * (0x459230 -> 0x459260, src\game\part.c) */
 void rendCamEnd(void)
 {

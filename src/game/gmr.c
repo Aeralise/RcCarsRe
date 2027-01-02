@@ -1,8 +1,8 @@
 /* The game's interface resources (0x4dd530 - 0x4de310): the 'G_IF' address, which on GMP_INIT_APP scans the
  * interface databases (<DataLocation>\Interface.sb, <DataLocation>\RaceTextures.sb) for their textures, and the
  * loading / unloading of those textures around the menus (gmrLoadInterface 0x4dd750, gmrUnloadInterface
- * 0x4ddba0). The dialog sounds, the car previews and the menu animations of the same functions come with the
- * sound and the 3D parts. */
+ * 0x4ddba0). The interface sounds of the same functions are made and played here too (gmrPlaySound); the car previews
+ * are src\game\gmrapv.c. */
 #include <string.h>
 #include "gm.h"
 #include "gmp.h"

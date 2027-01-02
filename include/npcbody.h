@@ -1,5 +1,5 @@
 /* The body controller shared by the walking / flying game objects (src\game\npcbody.c, 0x4738d0 - 0x4746e0):
- * Seagull, Crab, People without a path, Dog (and the Spider class, not rebuilt). It turns an input record
+ * Seagull, Crab, Dog and Spider (and People without a path, which is not rebuilt). It turns an input record
  * (forward, turn, strafe, pitch, jump, run) into the body's velocity; the classes move the position themselves.
  * See research\reimpl\npc_animation.md, section 2. The three records keep the original's layouts. */
 #ifndef NPCBODY_H

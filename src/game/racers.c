@@ -428,7 +428,7 @@ static int carProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *sel
         }
         return 1;
     case 0x25a:                    /* 0x4fca33: a car crossed the line (param: the car); for itself (0x4f4b20, the
-                                     * network's, not rebuilt) and in a ghost race for player 0's active car 0x4fc020 */
+                                     * network's: race.c sends it) and in a ghost race for player 0's active car 0x4fc020 */
         if (r && param == (void *)&r->rc && (g_gameFlags & 0xc0) && &r->rc == racersPlayerCar(0))
             ghostLap(r);
         return 1;
@@ -959,7 +959,7 @@ static void followPath(RACER *r, float dt)
         return;
     cur = r->phys.inst ? sqrtf(r->phys.rb.vel[0] * r->phys.rb.vel[0] + r->phys.rb.vel[1] * r->phys.rb.vel[1] +
                                r->phys.rb.vel[2] * r->phys.rb.vel[2]) : r->speed;   /* (before the 0x503010) */
-    pathState(cp, state);               /* the step's start (carPathSample before the advance) */
+    pathState(cp, state);               /* the step's start, before the advance */
     stateMatrix(state, r->cm, prev);
     vStart = stateSpeed(&r->phys, state);
     coeff = aiSpeedCoeff(r);            /* 0x4fd630 */
@@ -1405,7 +1405,7 @@ static void blendStart(RACER *r)
         memcpy(r->off.blendM, r->inst->matrix, sizeof(r->off.blendM));
 }
 
-/* @ 0x503300  the matrix of a path step from prev to next (two samples of 0x4f5400 / carPathSample): while the blend
+/* @ 0x503300  the matrix of a path step from prev to next (two states of pathState): while the blend
  * runs (+ 0xac above 1e-6, an AI on its path: car data + 0x50 == 1) the last blended matrix moved by the step
  * (prev^-1 * next, and next's minus prev's position), then towards next by 1 - + 0xac (0 .. 1); when that is more
  * than 2 from next, next itself and 1 (the caller then skips 0x503960). The result is kept in + 0xcc. */

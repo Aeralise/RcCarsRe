@@ -1,4 +1,4 @@
-/* MuzzleFlash=1 (RcCarsRe.ini [Modern], not in the original: its guards and Btr fire without a flash) - a short
+/* MuzzleFlash=1 (RcCarsRe.ini [Graphics], not in the original: its guards and Btr fire without a flash) - a short
  * flash at the gun's muzzle at each shot of a burst (src\modern\muzzle.c). */
 #ifndef MUZZLE_H
 #define MUZZLE_H

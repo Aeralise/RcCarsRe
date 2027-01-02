@@ -8,9 +8,8 @@
  * are Direct3D 8's), the frame dumps' schedule. A backend (D8BACKEND) owns the device, the resources, the pipeline
  * objects, the draws, the render targets and Present:
  *   - d8d3d11.c   Direct3D 11 (the default; also VR through OpenXR);
- *   - vkrender.c  Vulkan ([Display] Renderer=vulkan; vkdevice.c, vkmem.c, vkwin32.c the Win32 surface);
- * The backends' shaders compute the same thing (HLSL in d8d3d11.c, compiled for shader model 5.1 by the Direct3D 12
- * backend too; GLSL in src\render\shaders). */
+ *   - vkrender.c  Vulkan ([Display] Renderer=vulkan; vkmem.c the memory, vkwin32.c / vksdl.c the surface);
+ * The backends' shaders compute the same thing (HLSL in d8d3d11.c, GLSL in src\render\shaders). */
 #ifndef D8BE_H
 #define D8BE_H
 

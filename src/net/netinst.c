@@ -1,6 +1,6 @@
 /* The rebuild's network switches (not in the original; the user's decisions of 2026-11-15):
- *  - RcCarsRe.ini [Modern]: PlayerName / PlayerName2 (the displayed name of player 1 / the split screen's player 2
- *    in races, results, tables, Discord and the network game; empty = the profile's; at most 10 printable
+ *  - RcCarsRe.ini [General], [Network], [Discord]: PlayerName / PlayerName2 (the displayed name of player 1 / the
+ *    split screen's player 2 in races, results, tables, Discord and the network game; empty = the profile's; at most 10 printable
  *    characters; a display name only, never written into a profile, RCCars.crs or a ghost file; playerDisplayName), NetSessionName (a hosted session's name; empty = the game's
  *    Network\sessionName, "SmashCars Race" by default), NetPort (the host's UDP game port, default 2302), NetDiscoveryPort (the LAN discovery
  *    port, default 2301), NetBind (any = every interface, loopback = 127.0.0.1 only: no LAN, no firewall prompt, or a
@@ -17,8 +17,8 @@
  *    RCCARSRE_NETLOSS=<per cent>, RCCARSRE_NETDELAY=<ms>, RCCARSRE_NETJITTER=<ms> (the transport's simulator),
  *    RCCARSRE_NETAUTO=host | join:<address>[:<port>] (the menus create / join a game by themselves and get ready,
  *    src\game\menunet.c).
- * Later (planned, not built): the Discord join secret "rcre1:<address>:<port>:<session id>" and an Internet list
- * set the join address from outside through the same path as RCCARSRE_NETAUTO=join (netAutoJoinAddress). */
+ * A join from outside (the Discord join secret "rcre1:<address>:<port>:<session id>") is netupnp.c's netRequestJoin.
+ * Planned, not built: an Internet list. */
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #include <ctype.h>
@@ -224,7 +224,7 @@ static void netIds(void)
            g_netCfg.clientId, g_netCfg.hwid, g_netCfg.macid, nMacs);
 }
 
-/* after modernLoad: the [Modern] Net* keys (written with their defaults when missing), the test aids, and an
+/* after modernLoad: the ini's Net* keys (written with their defaults when missing), the test aids, and an
  * instance's overlay over the display settings */
 void netCfgLoad(void)
 {

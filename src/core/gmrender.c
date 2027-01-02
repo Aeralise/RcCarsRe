@@ -29,8 +29,8 @@ static void texError(TEXTURE *t, int error)
     logMsg("ERROR: txmLoadTex(): unable to load %s\n (error %i)", t ? t->name : "", error);
 }
 
-/* @ 0x48fda0  check procedure of texLoadAll: the lightmap brightness (VIDEO_LMBrightness) of pictures with state
- * 0x800 is applied here; lightmaps come with the tracks */
+/* @ 0x48fda0  check procedure of texLoadAll: the original applies the lightmap brightness (VIDEO_LMBrightness) of
+ * pictures with state 0x800 here; not rebuilt */
 int gmTexCheck(TEXTURE *t, int op)
 {
     (void)t;
@@ -158,7 +158,7 @@ static int startHardware(int *error)
         *error = s_lastError;       /* 0x4901e0: the driver's error as a message */
         return 0;
     }
-    /* 0x43fb20 / 0x440420: message 0x8b to the active screen comes with the interface */
+    /* 0x43fb20 / 0x440420: message 0x8b to the active screen is not sent */
     rhwClearBackBuffer(1, 1, 0);
     rhwSwapBuffers(0, 0);
     rhwClearBackBuffer(1, 1, 0);
@@ -204,7 +204,7 @@ static int startHardware(int *error)
         off |= RHWO_TEXCOMPRESS;
     rhwSetOptions(on, 1);
     rhwSetOptions(off, 0);
-    /* REND_Ind (indexed polygons, 0x456fb0 / 0x456fc0) comes with the 3D */
+    /* REND_Ind (indexed polygons, 0x456fb0 / 0x456fc0) is not taken over: no rebuilt code reads that switch */
     if (videoFlag(NULL, "Gamma_Changes") && cfgGetInt("Video", "VIDEO_Gamma", &v))
         rhwSetGamma((float)v * 0.01f);
 #ifdef RCRE_PLAT_SDL
@@ -334,7 +334,7 @@ static int loadStep(int *error)
         gmpClearGMPIdle();
         s_idle = 0;
         s_loadState = 0;
-        /* the 3D view callbacks 0x710f10 / 0x710f18 (0x490050, 0x4900c0) come with the 3D scene */
+        /* the 3D view callbacks 0x710f10 / 0x710f18 (0x490050, 0x4900c0) are not rebuilt */
         return 1;
     case 6:                         /* lightmap brightness and textures whose folder changed (0x48f8d5 .. 0x48f9ee) */
         s_loadState = next;
@@ -410,7 +410,7 @@ FONT *g_sysFont;                    /* 0x148fe2c */
 
 /* @ 0x48f350  _GM_INIT_REND_SYS: the 2D system at the mode's size, the system font (albet16, a texture of the
  * database) and the interface addresses '&DSK' 0x2712, '&MSG' 0x2711, '&CON' 10000, '&SCN' 0x2713 (flags
- * 0x2002, their class procedures; they come with the interface classes) */
+ * 0x2002, their class procedures) */
 int gmRendSys(void)
 {
     if (!r2dInit(s_mode->width, s_mode->height))
@@ -426,7 +426,7 @@ int gmRendSys(void)
     fontSetDefaultChar(g_sysFont, '.');
     if (!gmrOverlayCreate())            /* '&DSK', '&MSG' (gmrovl.c; '&CON' is not rebuilt) */
         return 0;
-    return gmSceneCreateAddress();      /* '&SCN' (the other interface addresses come with their classes) */
+    return gmSceneCreateAddress();      /* '&SCN' (gmscene.c) */
 }
 
 /* @ 0x48f4a0  the shutdown of _GM_INIT_REND_SYS */

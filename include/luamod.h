@@ -1,7 +1,8 @@
 /* The mods' Lua scripts (modern, not in the original game; src\modern\luamod.c, RcCarsRe.ini [Mods] LuaScripts /
  * LuaBudget, docs\modding\LUA_SCRIPTING.en.md). Every hook below returns at once when no script runs, so the game
- * behaves as without them. The scripts only see the game (read-only) and act locally: the HUD, sounds, the log, their
- * own settings and stats files, and (API 1.1) this machine's camera, fog, sun, lights, water and pad feedback. */
+ * behaves as without them. A script reads the game and acts locally (the HUD, sounds, the log, its own settings and
+ * stats files, this machine's camera, fog, sun, lights, water and pad feedback); the script of the running game mode
+ * also decides about the race (luamode.h). */
 #ifndef LUAMOD_H
 #define LUAMOD_H
 
@@ -17,8 +18,8 @@ void luaModsTerm(void);
 int luaModsReload(void);
 
 /* the race's events (car = the racer's index, 0 ..; the scripts see 1 ..) */
-void luaEvRaceStart(void);
-void luaEvRaceAgain(void);                          /* racelogic.c 0x27e "Race again": the scripts released (1.4) */                          /* racelogic.c 0x4e9fc0 (GO) */
+void luaEvRaceStart(void);                          /* racelogic.c 0x4e9fc0 (GO) */
+void luaEvRaceAgain(void);                          /* racelogic.c 0x27e "Race again": the scripts released (1.4) */
 void luaEvRaceEnd(int n, const struct RACERREC *tab);   /* racelogic.c 0x4a5210 (the finish script), once a race */
 void luaEvLap(int car, int lap, float lapTime);     /* racelogic.c 0x4eab90 (a lap closed) */
 void luaEvCheckpoint(int car, int cp);              /* racelogic.c 0x4eaa40 (cp_<cp> passed, 1 ..) */
@@ -43,9 +44,9 @@ struct COLLOBJ;
 void luaEvRoadcarHit(const struct COLLOBJ *car, float kmh); /* roadcar.c 0x5349f0 (a car against a road car) */
 void luaEvDogAttack(const struct COLLOBJ *car);     /* dog.c 0x519570 (the dog starts its "attack": the bark) */
 void luaEvPause(int on, int quick);                 /* racepause.c 0x4caa60 / 0x4c73d0 / the race screen's Esc */
-void luaEvChat(const char *text, int split);
+void luaEvChat(const char *text, int split);        /* chat.c chatStoreNet (a network chat line, read only) */
 int luaModeStartHeld(void);                         /* (API 1.13) rc.mode.holdStart: glex.c waits before Show3 */
-void luaEvCountdown(int n);                         /* glex.c Show3 / Show2 / Show1 / StartRace: 3, 2, 1, 0 */        /* chat.c chatStoreNet (a network chat line, read only) */
+void luaEvCountdown(int n);                         /* glex.c Show3 / Show2 / Show1 / StartRace: 3, 2, 1, 0 */
 
 /* API 1.29: menuplayer.c "created", menuchamp.c "newchampionship"; name in the game's code page (onProfile) */
 void luaEvProfile(const char *event, const char *name);

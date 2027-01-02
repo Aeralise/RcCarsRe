@@ -80,7 +80,7 @@ static GMRSTATIC *stat(GMPADDR *a)
     return a && a->id == GMR_STT ? (GMRSTATIC *)a->user : NULL;
 }
 
-/* @ 0x4bb420  GMR_Static (the frame, the icons and the multi-line lists come with the screens that use them) */
+/* @ 0x4bb420  GMR_Static (the icons and the multi-line lists are not rebuilt) */
 int gmrStaticProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *self)
 {
     GMRSTATIC *s = (GMRSTATIC *)user;

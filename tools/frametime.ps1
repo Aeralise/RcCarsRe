@@ -2,7 +2,7 @@
 # (so frame N shows the same game state whatever the speed), two frame dumps -Frames apart; the time between the two
 # files' write times / Frames = the mean frame time of exactly those frames. Comparable between renderers and builds,
 # unlike a real-time run (where every run is another race).
-#   -Renderer d3d11 | vulkan   -Scene as rendertest.ps1   -Ini '[Modern] keys' for the run
+#   -Renderer d3d11 | vulkan   -Scene as rendertest.ps1   -Ini 'Key=value;Key=value' for the run
 param([string]$Renderer = 'd3d11', [string]$Scene = 'beach1', [int]$First = 300, [int]$Frames = 6000,
       [string]$Ini = '', [string]$Env = '', [int]$Seconds = 40,
       [string]$Exe = 'D:\Games\RcCars\_re\research\vulkan\run\RcCarsRe.exe')

@@ -40,9 +40,8 @@
  *    mouse / keyboard (0x69 .. 0x7a, 0x8c, 0x274: the results table is not selectable), no scroll bar
  *    (0x4bc360); the face cell is drawn directly (the original sends 0x275 to the page, which calls 0x4c5af0);
  *  - the network's page 0x4cc770 (modes 7 / 8: its table 0x16ab fed by 0x4ccc40, the buttons 0x16a8 / 0x16aa /
- *    0x16a9, Settings\dlgMULTI_FINISH) and the split-screen modes 9 / 10 (no face, the columns of 0x4c5090's other
- *    branch) are not rebuilt; the network page's chat box 0x16ac and line 0x16ad are put on this page
- *    (resultsNetChat);
+ *    0x16a9, Settings\dlgMULTI_FINISH) is not rebuilt as a page of its own: its chat box 0x16ac and line 0x16ad
+ *    (resultsNetChat) and its camera icons (faceDraw) are put on this page;
  *  - test aid (rebuild only, default off): RCCARSRE_RESULTS=<s> shows the page <s> seconds after GO without the
  *    race being finished (racelogic.c), RCCARSRE_RESULTS_RELOAD=1 then unloads and reloads every texture 2 s
  *    after the page came up (the device-reset path) to check that the faces survive it. */
@@ -362,15 +361,14 @@ static int modeFeed(void)
     return 1;
 }
 
-/* @ 0x4c48a0 -> 0x4c48e0  the rows from the racers in the table's order (their places), unless the network's
- * modes 7 / 8 (0x4ccc40: not rebuilt); nothing while the page is not up */
+/* @ 0x4c48a0 -> 0x4c48e0 (the network's modes 7 / 8: 0x4ccc40)  the rows from the racers in the table's order
+ * (their places); nothing while the page is not up */
 void resultsFeed(int n, const RACERREC *tab)
 {
     const RACECAR *player = racersPlayerCar(0);
     char text[0x100], unit[0x40];
     int i, me = -1, mode = gsGetMode();
-    if (!s_on)                          /* (modes 7 / 8: interim, the rows as the other modes' - 0x4ccc40 is the
-                                         * network's own feed, not rebuilt) */
+    if (!s_on)
         return;
     if (modeFeed())                     /* (modern game modes: rc.mode.finish's rows) */
         return;

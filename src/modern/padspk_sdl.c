@@ -1,4 +1,4 @@
-/* [Modern] PadSpeaker / PadHaptics in the SDL3 / Linux build (new code, not in the original; 2026-11-17; it replaces
+/* [Controls] PadSpeaker / PadHaptics in the SDL3 / Linux build (new code, not in the original; 2026-11-17; it replaces
  * src\modern\padspk.c there, build_game_sdl.bat): not available. The Windows build reaches a Sony pad's speaker and
  * voice coils through its WASAPI endpoint (USB) and raw HID reports (Bluetooth haptics); SDL_Gamepad gives neither
  * the pad's audio endpoint nor raw reports, so these do nothing (the game's own sounds are unchanged; logged once). */

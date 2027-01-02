@@ -11,8 +11,8 @@
 #include "mod.h"
 #include "gmr.h"
 
-/* @ 0x48e120  _GM_INIT_DATABASE; the original also links the user procedure 0x48e9e0 to the DESC class and adds
- * (the DESC user procedure 0x48e9e0 comes with the levels) */
+/* @ 0x48e120  _GM_INIT_DATABASE; the original also links the user procedure 0x48e9e0 to the DESC class (not
+ * rebuilt) */
 int gmInitDatabase(void)
 {
     const char *path;

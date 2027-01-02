@@ -172,9 +172,7 @@ float netClockGet(void);                                        /* 0x4a0e90's mo
 void netClockReset(void);                                       /* 0x4a0e20's mode 8 part */
 void netClockFrame(float dt, float hostClock);                  /* 0x4a0ec0's network parts */
 
-/* ---- modern (server features, src
-et
-etadmin.c) ---- */
+/* ---- modern (server features, src\net\netadmin.c) ---- */
 void netChatSubmit(const char *text);           /* a typed line: "/command" or a chat line */
 void netChatLog(const char *fmt, ...);          /* the host's chat log line (NetChatLog) */
 void netChatLogLine(NETPLAYER *from, const char *text);
