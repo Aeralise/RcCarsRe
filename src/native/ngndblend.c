@@ -29,6 +29,7 @@
 #include "d8be.h"
 #include "nr.h"
 #include "ngndblend.h"
+#include "snow.h"
 
 #define HIGH_ROCK 0.17f             /* m */
 #define HIGH_ELSE 0.07f
@@ -395,13 +396,19 @@ int ngbRuts(const R3DOBJ *o, int face, const float *p, MATDEF *out, const TEXTUR
     return matOfTexture(s_kind[id - 1].t, out) && out->deform > 0.0f;   /* (the shader scales the print by the cover) */
 }
 
+/* the snow asks for the ground's height too (nrfxhlsl.h s_fxSnow, gbHt): then without GroundBlend's picture (high 0) */
+int ngbWanted(void)
+{
+    return g_modern.groundBlend || (g_modern.snow3d && snowActive());
+}
+
 void ngbDraw(const R3DOBJ *o, const TEXTURE *tex)
 {
     const OCACHE *c;
     MATDEF d;
     float high;
     int i, n = 0;
-    if (!g_modern.groundBlend || !o || !tex || o->inst || (o->draw & 1) || !g_scene || !g_scene->env) {
+    if (!ngbWanted() || !o || !tex || o->inst || (o->draw & 1) || !g_scene || !g_scene->env) {
         set(0);
         return;
     }
@@ -414,7 +421,7 @@ void ngbDraw(const R3DOBJ *o, const TEXTURE *tex)
     memset(&s_cb, 0, sizeof(s_cb));
     s_cb.win[0] = s_x0, s_cb.win[1] = s_z0;
     s_cb.win[2] = 1.0f / ((float)s_w * s_cell), s_cb.win[3] = 1.0f / ((float)s_d * s_cell);
-    s_cb.p[0] = high, s_cb.p[2] = (float)s_w, s_cb.p[3] = (float)s_d;
+    s_cb.p[0] = g_modern.groundBlend ? high : -1.0f, s_cb.p[2] = (float)s_w, s_cb.p[3] = (float)s_d;
     for (i = 0; i < c->n; i++) {
         const GKIND *k = &s_kind[c->id[i] - 1];
         struct NRTEX *t = drvTexHw(k->t);

@@ -60,10 +60,18 @@ static const char s_fieldLib[] =
     "}\n"
     "float snowNz(float2 p) { return fNoise(p * 0.7) * 0.6 + fNoise(p * 2.3 + 5.3) * 0.4; }\n"
     "float snowSky(float3 p, float ny, float nz) { float v = skyOpenN(p, ny); return v >= 1 ? 1 : smoothstep(0.12, 0.8, v + (nz - 0.5) * 2.4 * v * (1 - v)); }\n"
+    /* snFt: at the foot of what is steep (a root, a rock, a wall) the snow lies up against it, a hand high and uneven, so that it
+     * does not end in the line where the two meshes meet (2026-12-30; nrfxhlsl.h s_fxSnow, by ngndblend.c's map of the ground) */
+    "static float snFt = 0;\n"
+    /* (snRd: at a bent edge how much more level the smooth normal is than the face, 0 away from it: from a root's level top the
+     * snow runs out down its steep side, nsnow.c nsnowRound) */
+    "static float snRd = 0;\n"
     "float snowDepth(float3 p, float3 n) {\n"
     "  if (snP.x <= 0.01) return 0;\n"
     "  float nz = snowNz(p.xz), ny = snCtl.z ? 0.62 + 0.38 * abs(n.y) : fldLevel(p, n.y);\n"
-    "  return saturate((ny - 0.50) * 2.7 + (nz - 0.5) * 0.7) * snowSky(p, n.y, nz) * snP.x;\n"
+    "  float D = saturate((ny - 0.50) * 2.7 + (nz - 0.5) * 0.7);\n"
+    "  if (!snCtl.z) D = max(D, max(snFt, snRd > 0.02 ? saturate((min(n.y, 0.6) - 0.50) * 2.7 + min(snRd, 0.45) * 4 + (nz - 0.5) * 0.7) : 0));\n"
+    "  return D * snowSky(p, n.y, nz) * snP.x;\n"
     "}\n"
     /* the snow's own soft light and dark: drifts and the slope, so that a wide white field is not one flat white */
     "float snowTone(float3 p, float3 n) { return 0.90 + 0.07 * fNoise(p.xz * 0.35 + 3.1) + 0.05 * fNoise(p.xz * 1.7) + 0.05 * (fldLevel(p, n.y) - 0.8); }\n"

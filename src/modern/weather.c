@@ -294,6 +294,25 @@ int weatherActive(void)
     return s_active;
 }
 
+/* the level's tables, chairs, sunshades .. have no light map: the original draws them at full light, which suits its sunny sky.
+ * Beside the light-mapped ground they glowed in a storm (2026-12-30, the user). As dark as the weather's sky (a mod's sky.dark:
+ * the extension mod's Rain 0.72, Storm 0.55); the moonlit night 0.7 */
+float weatherPropLight(const R3DOBJ *o)
+{
+    float k = 1.0f;
+    const char *n = o->name;
+    if (!s_cur || (!s_cur->overcast && !s_cur->moon))
+        return 1.0f;
+    for (; *n; n++)             /* (the sky has its own, weather.c's sky pictures) */
+        if (!_strnicmp(n, "sky", 3) || !_strnicmp(n, "cloud", 5) || !_strnicmp(n, "nebo", 4))
+            return 1.0f;
+    if (s_cur && s_cur->moon)
+        k = 0.7f;
+    else if (s_cur && s_cur->overcast && s_cur->rain && s_cur->skyDark > 0.0f)
+        k = s_cur->skyDark;
+    return k < 0.3f ? 0.3f : k > 1.0f ? 1.0f : k;
+}
+
 int weatherOvercast(void)
 {
     return s_cur && s_cur->overcast;
@@ -678,8 +697,19 @@ static void mapStart(const GMMAP *map)
     s_active = WEATHER_CLEAR;
     s_cur = NULL;
     s_hidden = 0;
-    if (env && *env) {              /* (a test aid: a value or an id) */
-        int e = *env >= '0' && *env <= '9' ? atoi(env) : weatherFind(env);
+    if (env && *env) {              /* (a test aid: a value or an id; "storm,0": the first race's, then the next ones') */
+        static int nth;
+        char one[32];
+        int e, n = nth;
+        if (map && !_stricmp(map->entry, "RaceEntry"))
+            nth++;
+        while (n-- > 0 && strchr(env, ','))
+            env = strchr(env, ',') + 1;
+        for (n = 0; env[n] && env[n] != ',' && n < 31; n++)
+            one[n] = env[n];
+        one[n] = 0;
+        env = one;
+        e = *env >= '0' && *env <= '9' ? atoi(env) : weatherFind(env);
         if (e >= 0 && e < weatherCount())
             w = e;
         else

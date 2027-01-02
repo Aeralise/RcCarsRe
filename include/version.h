@@ -5,10 +5,11 @@
  * 0.2.1 is 0.3.0, 2026-12-04; 0.3.1 the same day: added cars / tracks in network races changed the
  * session's messages; 0.3.2 2026-12-05: the weathers registered by mods; 0.3.3 2026-12-07: BoostNeedsThrottle, ResetReleasesGrab;
  * 0.3.4 the same day: the network fixes (results page, Esc, race messages, the lobby Mode row); 0.3.5 2026-12-10;
- * 0.4.0 2026-12-28: the native Direct3D 11 build (native renderer) becomes the released exe, Lua API 1.28, Steam names and pictures in network games.) */
+ * 0.4.0 2026-12-28: the native Direct3D 11 build (native renderer) becomes the released exe, Lua API 1.28, Steam names and pictures in network games;
+ * 0.4.1 2027-01-02: the router's port opened by our own UPnP client, pause menu settings kept, rain / snow / shadow fixes, Lua API 1.29.) */
 #ifndef VERSION_H
 #define VERSION_H
 
-#define RCRE_VERSION "0.4.0"
+#define RCRE_VERSION "0.4.1"
 
 #endif

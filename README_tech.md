@@ -300,7 +300,7 @@ the Steam copy; `src\game\saves.c`):
 |---|---|---|
 | player profiles | `Players\<name>.scp` + `.bak` | `Saves\Players\<name>.scp` + `.bak`, the original's format (writer 0x4e7fe0 ported bit for bit, `harness\plrtest.c`) |
 | ghost records | `GhostRecords\<track folder>\Track<n>_Car<m>.scg` | `Saves\GhostRecords\<track folder>\`, the original's format (writer 0x502180 ported bit for bit, `harness\ghosttest.c`; the game's records copied there, read only, when first looked for; `src\game\ghost.c`) |
-| configuration | `RCCars.crs` + `.bak` | `Saves\RCCars.crs` + `.bak`, written at the exit by the port of 0x403f40 (`src\core\crsfile.c`); read from there when present, else the game's file (only read) |
+| configuration | `RCCars.crs` + `.bak` | `Saves\RCCars.crs` + `.bak`, written when the pause menu closes with changes and at exit by the port of 0x403f40 (`src\core\crsfile.c`). Startup reads the saved copy first and falls back to the original game file. |
 
 At the first start (no `*.scp` in `Saves\Players`) the game's own profiles are copied there (read only), so the
 original game can still load its own files and ours (the format is the same: copy a `Saves\Players\*.scp` back by

@@ -86,6 +86,8 @@ const WEATHERDEF *weatherDef(void);         /* this map's weather, NULL: Default
 int weatherChoice(void);                    /* the Quick race page's choice (0 .. weatherCount() - 1) */
 void weatherChoose(int w);
 int weatherActive(void);                    /* this race's weather (WEATHER_CLEAR outside a Quick race) */
+struct R3DOBJ;
+float weatherPropLight(const struct R3DOBJ *o);       /* weather.c: the light of the level's things that have no light map, 1 the original's */
 int weatherOvercast(void);                  /* no sun disc / flare, overcast shadows */
 int weatherNight(void);                     /* the moon instead of the sun */
 int weatherLamps(void);                     /* the cars' lamps lit (the road cars' too) */

@@ -13,7 +13,7 @@
  *  - "Sound options" (0x2739): Sound volume (0x2ac6, 0 .. 100 step 10, live 0x495a60: (v - 100) * 0.2 dB),
  *    Background volume (0x2ac7, live 0x4863c0: v - 100);
  *  - "Controls" (0x2a4d): Joystick sensitivity (0x284e), Joystick deadzone (0x284f), 0 .. 100 step 10, only with a
- *    joystick (Input/KbdJoy1 and Input/Joy1Name);
+ *    configured joystick or a connected gamepad outside split screen;
  *  - the buttons (`&MBB`): Abort (0x274e) - the level is unloaded, the menus come back (0x48c5e0(3)); Reset to
  *    track (42000; "Reset to start" 0xa411 in the modes 2 / 3; none in 9 / 10) - the player's car goes back to the
  *    track (0x4f6c60); Apply (0x2756) - back to the race, also Esc; Race again (0x2753; none in the modes 5 and
@@ -24,16 +24,14 @@
  *  the race quickly (0x27d to the race screen -> 0x4caa60(1)).
  * The menu's own dialog procedure 0x4de690 (gmrdlg.c gmrRaceDialogProc) plays the menus' music while it is on.
  *
- * Nothing is saved: the settings go into the configuration store in memory only (the rebuild writes no
- * configuration file); the original's GSYS 0x27a save is not part of this menu either. No player data is touched.
+ * The rebuild saves changed settings to Saves\RCCars.crs when the menu closes. No player data is touched.
  * Interim / not rebuilt:
  *  - the network modes 7 / 8 (the menu closes when the race screen is not on top; 0x3ff / 0x403 / 0x26e, the
  *    "Synchronization with server" box 0xa47e, chat 0x4ee9, the timed send 0x4a8330 of gmnet.c) are not rebuilt
  *    here (0x4f6b50 of the modes 2 / 3 is: Reset to track);
  *  - a configuration variable that is missing reads as the default the original registers (Sound: 0x4835a0 -
  *    Use_Sound 1, SoundVolume 70, SoundBkVolume 100; Video: 0x490210 - VIDEO_Gamma 100, VIDEO_TexQual 1; Cockpit
- *    switches 1 (0x4e27d0); Input/KbdJoy1 0); the rebuild's configuration store has no registered defaults. */
-#include <string.h>
+ *    switches 1 (0x4e27d0); Input/Joy1Sens and Joy1DZone 50). */
 #include "gm.h"
 #include "gmp.h"
 #include "rhw.h"
@@ -56,8 +54,26 @@ enum {
 
 static int s_quick;                 /* 0x14a4b44 the quick pause */
 static int s_quickShown;            /* 0x14a4b48 its sign is on */
-static int s_texChoice;             /* 0x14a48f0 the texture quality's choice when the menu came; at the end: 1 when
-                                     * it changed */
+static int s_texChanged;            /* 0x14a48f0 reload textures on Apply */
+
+/* Use the same defaults when showing the controls and checking for changes. The joystick defaults match
+ * inpSetMode and inpJoySens even when the gamepad has no saved settings yet. */
+static const struct {
+    int id;
+    const char *section, *key;
+    int def;
+} s_settings[] = {
+    {ID_GAMMA, "Video", "VIDEO_Gamma", 100},
+    {ID_TEXQUAL, "Video", "VIDEO_TexQual", 1},
+    {ID_ARROWS, "Cockpit", "DirectArrow", 1},
+    {ID_MAP, "Cockpit", "ShowMap", 1},
+    {ID_LIST, "Cockpit", "ShowList", 1},
+    {ID_VOLUME, "Sound", "SoundVolume", 70},
+    {ID_BKVOLUME, "Sound", "SoundBkVolume", 100},
+    {ID_JOYSENS, "Input", "Joy1Sens", 50},
+    {ID_JOYDZONE, "Input", "Joy1DZone", 50}
+};
+#define NSETTINGS ((int)(sizeof(s_settings) / sizeof(s_settings[0])))
 
 static const float s_full[4] = {0.0f, 0.0f, 1.0f, 1.0f};      /* 0x564830 */
 
@@ -207,45 +223,26 @@ static int pauseLayout(GMPGROUP *g)
 static int pauseLoad(GMPGROUP *g)
 {
     GMPADDR *a;
-    int q, joy = 0, mode = gsGetMode();
-    char name[0x100];
-    a = gmpGroupFind(g, 0, ID_GAMMA);
-    if (cfgInt(NULL, "Gamma_Changes", 0))
-        gmrSliderSet(a, cfgInt("Video", "VIDEO_Gamma", 100));
-    else
-        gmpGroupSetSelectable(g, a, 0);
-    a = gmpGroupFind(g, 0, ID_TEXQUAL);
-    q = cfgInt("Video", "VIDEO_TexQual", 1);
-    s_texChoice = q == 0 ? 2 : q == 1 ? 1 : 0;
-    gmrEnumSelect(a, s_texChoice, 0);
-    logLevel(5, "RACE: pause: VIDEO_TexQual %i -> choice %i (shown %i)\n", q, s_texChoice, gmrEnumGetIndex(a));   /* (rebuild only) */
-    gmrEnumSelect(gmpGroupFind(g, 0, ID_ARROWS), cfgInt("Cockpit", "DirectArrow", 1), 0);
-    gmrEnumSelect(gmpGroupFind(g, 0, ID_MAP), cfgInt("Cockpit", "ShowMap", 1), 0);
-    gmrEnumSelect(gmpGroupFind(g, 0, ID_LIST), cfgInt("Cockpit", "ShowList", 1), 0);
-    gmrSliderSet(gmpGroupFind(g, 0, ID_VOLUME), cfgInt("Sound", "SoundVolume", 70));
-    gmrSliderSet(gmpGroupFind(g, 0, ID_BKVOLUME), cfgInt("Sound", "SoundBkVolume", 100));
+    int i, mode = gsGetMode();
+    for (i = 0; i < NSETTINGS; i++) {
+        int v = cfgInt(s_settings[i].section, s_settings[i].key, s_settings[i].def);
+        a = gmpGroupFind(g, 0, s_settings[i].id);
+        if (a && a->id == GMR_ENM)
+            gmrEnumSelectValue(a, v, 0);
+        else
+            gmrSliderSet(a, v);
+    }
+    if (!cfgInt(NULL, "Gamma_Changes", 0))
+        gmpGroupSetSelectable(g, gmpGroupFind(g, 0, ID_GAMMA), 0);
     if (!cfgInt(NULL, "SND_Init", 0) || !cfgInt("Sound", "Use_Sound", 1))
         gmpGroupSetSelectable(g, gmpGroupFind(g, 0, ID_VOLUME), 0);
     /* (the original reads Sound/SoundBkVolume here, not Use_BkSound: a background volume of 0 locks its slider) */
     if (!cfgInt(NULL, "SNDMP_Init", 0) || !cfgInt("Sound", "SoundBkVolume", 100))
         gmpGroupSetSelectable(g, gmpGroupFind(g, 0, ID_BKVOLUME), 0);
-    if (mode != 9 && mode != 10) {
-        name[0] = 0;
-        cfgGetStr("Input", "Joy1Name", name, sizeof(name));
-        joy = cfgInt("Input", "KbdJoy1", 0) && name[0];
-        if (!joy && inpJoystickReady(0))
-            joy = 1;                        /* (modern, [Controls] Gamepad) player 1's gamepad is connected */
+    if (mode == 9 || mode == 10 || !inpJoystickReady(0)) {
+        gmpGroupSetSelectable(g, gmpGroupFind(g, 0, ID_JOYSENS), 0);
+        gmpGroupSetSelectable(g, gmpGroupFind(g, 0, ID_JOYDZONE), 0);
     }
-    a = gmpGroupFind(g, 0, ID_JOYSENS);
-    if (joy)
-        gmrSliderSet(a, cfgInt("Input", "Joy1Sens", 0));
-    else
-        gmpGroupSetSelectable(g, a, 0);
-    a = gmpGroupFind(g, 0, ID_JOYDZONE);
-    if (joy)
-        gmrSliderSet(a, cfgInt("Input", "Joy1DZone", 0));
-    else
-        gmpGroupSetSelectable(g, a, 0);
     if (mode == 9 || mode == 10)
         gmpGroupSetSelectable(g, gmpGroupFind(g, GMR_MBB, ID_RESET), 0);
     if (mode == 8 || mode == 5)
@@ -328,28 +325,27 @@ static int pauseBuild(GMPGROUP *g)
 /* @ 0x4c85b0  the widgets into the configuration (the menu's GMP_TERM_DIALOG) */
 static void pauseSave(GMPGROUP *g)
 {
-    GMPADDR *a;
-    int i;
-    if (cfgInt(NULL, "Gamma_Changes", 0))
-        cfgSetInt("Video", "VIDEO_Gamma", gmrSliderGet(gmpGroupFind(g, 0, ID_GAMMA)));
-    a = gmpGroupFind(g, 0, ID_TEXQUAL);
-    i = gmrEnumGetIndex(a);
-    cfgSetInt("Video", "VIDEO_TexQual", gmrEnumGetValue(a, i));
-    logLevel(5, "RACE: pause: texture quality choice %i at the start, %i now\n", s_texChoice, i);  /* (rebuild only) */
-    s_texChoice = s_texChoice != i;
+    int i, changed = 0;
+    s_texChanged = 0;
+    for (i = 0; i < NSETTINGS; i++) {
+        GMPADDR *a = gmpGroupFind(g, 0, s_settings[i].id);
+        int v;
+        if (!a || a->magic != GMP_MAGIC || !(a->flags & GMPA_SELECTABLE))
+            continue;
+        v = a->id == GMR_ENM ? gmrEnumGetValue(a, gmrEnumGetIndex(a)) : gmrSliderGet(a);
+        if (v == cfgInt(s_settings[i].section, s_settings[i].key, s_settings[i].def))
+            continue;
+        if (!cfgSetInt(s_settings[i].section, s_settings[i].key, v)) {
+            logWarn("RACE: pause: could not set %s", s_settings[i].key);
+            continue;
+        }
+        changed = 1;
+        if (s_settings[i].id == ID_TEXQUAL)
+            s_texChanged = 1;
+    }
     gmrVideoQuality();                  /* 0x4acec0: the switches derived from RenderQual / SFXQual */
-    cfgSetInt("Cockpit", "DirectArrow", gmrEnumGetIndex(gmpGroupFind(g, 0, ID_ARROWS)));
-    cfgSetInt("Cockpit", "ShowMap", gmrEnumGetIndex(gmpGroupFind(g, 0, ID_MAP)));
-    cfgSetInt("Cockpit", "ShowList", gmrEnumGetIndex(gmpGroupFind(g, 0, ID_LIST)));
-    cfgSetInt("Sound", "SoundVolume", gmrSliderGet(gmpGroupFind(g, 0, ID_VOLUME)));
-    cfgSetInt("Sound", "SoundBkVolume", gmrSliderGet(gmpGroupFind(g, 0, ID_BKVOLUME)));
-    a = gmpGroupFind(g, 0, ID_JOYSENS);
-    if (a && a->magic == GMP_MAGIC && (a->flags & GMPA_SELECTABLE))
-        cfgSetInt("Input", "Joy1Sens", gmrSliderGet(a));
-    a = gmpGroupFind(g, 0, ID_JOYDZONE);
-    if (a && a->magic == GMP_MAGIC && (a->flags & GMPA_SELECTABLE))
-        cfgSetInt("Input", "Joy1DZone", gmrSliderGet(a));
-    logLevel(5, "RACE: pause: settings applied (in memory only)\n");
+    if (changed && !cfgSaveCrs())
+        logWarn("RACE: pause: could not save settings to RCCars.crs");
 }
 
 /* @ 0x4c87b0  GMP_NOTIFY: the live settings, or a button (the menu fades out, then 0x26b with it) */
@@ -381,7 +377,7 @@ static void pauseNotify(GMPGROUP *g, GMPADDR *from)
 static void pauseApply(GMPGROUP *g)
 {
     gmpPopScreen(g, 1, 1, 1);
-    if (s_texChoice) {
+    if (s_texChanged) {
         gmrVideoQuality();              /* 0x4acec0 */
         logLevel(5, "RACE: pause: texture quality changed, the textures again (0x48f130(1))\n");
         gmHardware(1);
@@ -396,7 +392,7 @@ static void pauseAbort(GMPGROUP *g)
 {
     gmpPopScreen(g, 1, 1, 1);
     if (g_gameFlags & 0x20) {
-        logLevel(5, "RACE: pause: abort, the level is unloaded (nothing is saved)\n");
+        logLevel(5, "RACE: pause: abort, the level is unloaded\n");
         gmUnload(3);
     }
 }

@@ -1,0 +1,42 @@
+name: Bug report
+description: Something in RcCarsRe does not work
+labels: ["bug"]
+body:
+  - type: input
+    id: version
+    attributes:
+      label: RcCarsRe version
+      description: The number at the bottom left of the game's menus. "Latest" is not enough, please write the number.
+      placeholder: "0.4.1"
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happens?
+      description: What you did, what you expected and what you saw instead. Write any message of the game word for word. Pictures or a video help.
+    validations:
+      required: true
+  - type: input
+    id: lastgood
+    attributes:
+      label: Last version where it worked
+      description: If you know it.
+      placeholder: "0.3.5"
+    validations:
+      required: false
+  - type: input
+    id: mods
+    attributes:
+      label: Mods in use
+      description: Their names, or "none".
+    validations:
+      required: false
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: The lines of game_dbg.log (next to RcCarsRe.exe) around the problem. After an online game it can hold your Internet address, so remove that first.
+      render: text
+    validations:
+      required: false

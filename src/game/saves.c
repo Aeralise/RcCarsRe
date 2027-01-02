@@ -6,7 +6,7 @@
  *   <exe dir>\Saves\Players\       the profiles (the same .scp format, written by the port of 0x4e7fe0)
  *   <exe dir>\Saves\GhostRecords\  the ghost records (when the ghost race is rebuilt)
  *   <exe dir>\Saves\RCCars.crs     the configuration (cfg.c: read from here when present, else the game's
- *                                  file; written at the exit by the port of 0x403f40)
+ *                                  file; written on pause-menu changes and at exit by the port of 0x403f40)
  * for the DVD and the Steam copy alike. At the first start (no *.scp in Saves\Players) the game's own profiles
  * (every PlayerPath folder of Config.gm) are copied there, read only, so the player keeps them; from then on only
  * Saves is read and written. savesMayWrite is the guard every writer / deleter of the rebuild asks first.

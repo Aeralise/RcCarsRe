@@ -57,7 +57,7 @@ static const char s_snowCar[] =
     "SOut vsCarSnow(float3 pos : POSITION, uint iid : SV_InstanceID) {\n"
     "  SOut o; float4 w = mul(float4(pos, 1), world); o.bw = w.xyz; o.bp = mul(w, invVP).xyz;\n"
     "  o.h = (iid + 0.15) / layer.x * layer.y; o.wp = w.xyz + camVel.xyz * o.h;\n"          /* (camVel: here the car's up) */
-    "  o.pos = mul(float4(o.wp, 1), viewProj); return o;\n"
+    "  precise float4 cp = mul(mul(float4(o.wp, 1), viewM), projM); o.pos = cp; return o;\n"
     "}\n"
     "float vn(float2 p, uint k) {\n"
     "  float2 c = floor(p), f = p - c; f = f * f * (3 - 2 * f); int2 i = (int2)c;\n"

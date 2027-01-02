@@ -1,7 +1,9 @@
 /* Modern (Internet play without a server of ours; the user's request, 2026-11-15; not in the original):
  *  - UPnP: when a game is hosted with NetBind=any and [Network] NetUPnP=1, the host's UDP game port is mapped on the
- *    router through Windows' own UPnP NAT COM API (NATUPnP.1: IUPnPNAT -> IStaticPortMappingCollection), on a worker
- *    thread (the menus never wait; the result is taken after at most ~5 s). Our mappings carry the description
+ *    router by our own SSDP + SOAP client (upnpc.c; also on Windows since 2027-01-02: Windows' COM API found no router
+ *    on a network of the type "Public", GitHub issue 10) and, when that gets nowhere, through Windows' own UPnP NAT COM
+ *    API (NATUPnP.1: IUPnPNAT -> IStaticPortMappingCollection), on a worker thread (the menus never wait; "not
+ *    available" is shown when both have failed). Our mappings carry the description
  *    "RcCarsRe <port>"; stale ones of this PC are removed at the next host start, ours at the session's end and at
  *    the exit. The external address comes from the mapping (IStaticPortMapping::get_ExternalIPAddress); it is logged
  *    and goes nowhere but into the Discord join secret. NAT-PMP / PCP are not tried.
@@ -25,9 +27,7 @@
 #include "chat.h"
 #include "gmrdlg.h"
 #include "plat.h"
-#ifndef _WIN32
 #include "upnpc.h"
-#endif
 
 #ifdef _WIN32
 /* (natupnp.h's GUIDs, here so that no extra import library is needed) */
@@ -44,6 +44,8 @@ static char s_lan[64];
 static int s_port, s_mapped, s_shown;
 static DWORD s_startTick;
 static HANDLE s_thread;
+static UPNPDEV s_dev;               /* the router our own client mapped on */
+static int s_devOk;
 
 /* the PC's LAN address: the one of the default route's interface (a UDP socket "connected" to a TEST-NET address,
  * RFC 5737, which sends nothing), else the first non-loopback one the NET layer found */
@@ -131,6 +133,8 @@ static IStaticPortMappingCollection *collection(IUPnPNAT **nat)
     return col;
 }
 
+static int mapOwn(void);
+
 static DWORD WINAPI mapWorker(void *param)
 {
     IUPnPNAT *nat = NULL;
@@ -140,6 +144,10 @@ static DWORD WINAPI mapWorker(void *param)
     BSTR bLan, bDesc, bUdp, ext = NULL;
     int ok = 0;
     (void)param;
+    if (mapOwn()) {                 /* (our own client first; the COM API when it got nowhere) */
+        InterlockedExchange(&s_state, UP_OK);
+        return 0;
+    }
     CoInitializeEx(NULL, COINIT_MULTITHREADED);
     MultiByteToWideChar(CP_ACP, 0, s_lan, -1, lan, 64);
     _snwprintf(desc, 31, L"RcCarsRe %d", s_port);
@@ -191,7 +199,12 @@ static DWORD WINAPI unmapWorker(void *param)
 {
     IUPnPNAT *nat = NULL;
     IStaticPortMappingCollection *col;
-    int port = (int)(INT_PTR)param;
+    int port = (int)(INT_PTR)param, fault;
+    if (s_devOk) {                  /* (mapped by our own client) */
+        if (upnpDeletePortMapping(&s_dev, port, "UDP", &fault))
+            logMsg("UPnP: the mapping of UDP %d removed", port);
+        return 0;
+    }
     CoInitializeEx(NULL, COINIT_MULTITHREADED);
     col = collection(&nat);
     if (col) {
@@ -206,32 +219,41 @@ static DWORD WINAPI unmapWorker(void *param)
     CoUninitialize();
     return 0;
 }
+#endif
 
-#else
-/* (Linux) the same steps through our own SSDP + SOAP client (src\net\upnpc.c): the router found, UDP s_port to
- * this PC, the external address. Interim: the stale mappings of an earlier run are not looked for (the COM API's
- * enumeration); a mapping of the same port and client is simply replaced by the router. */
-static UPNPDEV s_dev;
-static int s_devOk;
-
-static unsigned mapWorkerPx(void *param)
+/* the same steps through our own SSDP + SOAP client (src\net\upnpc.c): the router found, UDP s_port to
+ * this PC, the external address. The stale mappings of an earlier run are not looked for (the COM API's
+ * enumeration); a mapping of the same port and client is simply replaced by the router.
+ * 1: mapped, s_ext known; 0: nothing of ours is left on the router */
+static int mapOwn(void)
 {
     char desc[32];
     int fault = -1, ok = 0;
-    (void)param;
     snprintf(desc, sizeof(desc), "RcCarsRe %d", s_port);
     s_devOk = upnpDiscover(&s_dev, 3000);
     if (!s_devOk)
-        logMsg("UPnP: no UPnP router answered (or UPnP is off on it)");
+        logMsg("UPnP: our own search: no UPnP router answered (or UPnP is off on it)");
     else if (!upnpAddPortMapping(&s_dev, s_port, "UDP", desc, &fault))
         logMsg("UPnP: the router refused the mapping (UPnP error %d)", fault);
     else {
-        s_mapped = 1;
         ok = upnpExternalAddress(&s_dev, s_ext, sizeof(s_ext));
+        if (!ok) {
+            logMsg("UPnP: the router gave no external address");
+            upnpDeletePortMapping(&s_dev, s_port, "UDP", &fault);
+        }
     }
+    s_devOk = ok;
+    s_mapped = ok;
     if (ok)
         logMsg("UPnP: UDP %d mapped, the external address is %s (router %s:%d)", s_port, s_ext, s_dev.host, s_dev.port);
-    InterlockedExchange(&s_state, ok ? UP_OK : UP_FAILED);
+    return ok;
+}
+
+#ifndef _WIN32
+static unsigned mapWorkerPx(void *param)
+{
+    (void)param;
+    InterlockedExchange(&s_state, mapOwn() ? UP_OK : UP_FAILED);
     return 0;
 }
 
@@ -346,7 +368,7 @@ void netUpnpFrame(void)
     /* (s_shown: 0 nothing yet, 1 "not available" shown - a late success is still shown -, 2 done) */
     if (s_shown == 2 || st == UP_IDLE || !netSessionIsHost() || gmrDialogHandler(gmpGetTopScreen()) != menuNetLobbyProc)
         return;                     /* (in the lobby only: its chat store is emptied when it opens) */
-    if (st == UP_RUNNING && (s_shown || platTickCount() - s_startTick < 5000))
+    if (st == UP_RUNNING && (s_shown || platTickCount() - s_startTick < 12000))
         return;
     if (s_shown == 1 && st != UP_OK)
         return;

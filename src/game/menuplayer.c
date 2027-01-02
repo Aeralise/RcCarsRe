@@ -25,6 +25,7 @@
 #include "players.h"
 #include "faces.h"
 #include "saves.h"
+#include "luamod.h"
 
 static PLAYER *s_edit;              /* 0x14a5c30 the player whose face the enum changes */
 static unsigned s_sort;             /* 0x14a5c34 the sort: 1 name, 2 score, 4 money, 8 time; 0x10 reversed */
@@ -330,6 +331,7 @@ int menuPlayerProc(int msg, GMPADDR *from, void *param, void *user, GMPADDR *sel
             gmrEnumSelect(gmpGroupFind(g, GMR_ENM, 0x5dc), 0, 0);
             applyFace(g);
             logLevel(2, "players: new player %s (%s)\n", p->name, p->path);
+            luaEvProfile("created", p->name);
             return 1;
         }
         gmrMessageBox(g, 0x2a84, 10000, 0, 0);

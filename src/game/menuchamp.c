@@ -33,6 +33,7 @@
 #include "settings.h"
 #include "gmload.h"
 #include "music.h"
+#include "luamod.h"
 
 #define CH_FIRST 0x76f                  /* the page tabs 0x76f .. 0x771 */
 #define CH_LAST 0x771
@@ -442,6 +443,8 @@ static void newChampionship(GMPGROUP *g)
     showTrack(g);
     if (!plrSave(p))
         gmrMessageBox(g, 0x2a84, 10000, 0, 0);
+    logLevel(2, "players: new championship %s (%s)\n", p->name, p->path);
+    luaEvProfile("newchampionship", p->name);
     refresh(g);
 }
 

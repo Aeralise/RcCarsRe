@@ -14,6 +14,7 @@ void ngbDraw(const struct R3DOBJ *o, const struct TEXTURE *tex);
 struct MATDEF;
 int ngbRuts(const struct R3DOBJ *o, int face, const float *p, struct MATDEF *out, const struct TEXTURE **tex);
 int nsmokeTexMean(const struct TEXTURE *t, float *rgb);    /* nsmoke.c: a picture's mean colour, 0 unknown */
+int ngbWanted(void);                /* GroundBlend, or Snow3D while it snows */
 int ngbOn(void);                    /* nrd3d11.c fxOf: the draw is blended (PF_GB) */
 void ngbBind(struct ID3D11Device *dev, struct ID3D11DeviceContext *ctx);
 void ngbRelease(void);

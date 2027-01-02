@@ -634,7 +634,10 @@ typedef struct CTRI {
     float e[3][3];                  /* the inward normal of edge k (v[k] -> v[k + 1]) in the triangle's plane */
     unsigned pn[2];                 /* the normal packed for the drawing, either side */
     int nb[3];                      /* the triangle over edge k (index * 2 + 1 when it is wound the other way), -1 */
+    int part;                       /* 0 the body, else CMESH.node[part - 1]'s: an axle, an arm, a spring */
 } CTRI;
+
+#define PARTS 32                    /* the moving nodes of a car's suspension */
 
 #define CG 20                       /* the ray grid's cells along the longest side */
 typedef struct CMESH {
@@ -642,6 +645,11 @@ typedef struct CMESH {
     int n;
     float lo[3], hi[3], cell;
     int dim[3], *at, *list;
+    /* the suspension's nodes (carpose.c turns and stretches them every view): the water on them is kept where the mesh was made and
+     * drawn moved with its node, from inv0 (the car's space to the node's then) to where the node is now (move) */
+    const R3DOBJ *node[PARTS];
+    float inv0[PARTS][16], move[PARTS][16];
+    int nPart;
 } CMESH;
 
 typedef struct CDROP {
@@ -656,8 +664,8 @@ typedef struct CDROP {
     int hc;
 } CDROP;
 
-typedef struct CSEG { float a[3], b[3], n[3], r, t0, t1; } CSEG;   /* a streak's piece: its ends' times */
-typedef struct CEVT { float p[3], n[3], r, t; } CEVT;               /* a drop's splash on the body */
+typedef struct CSEG { float a[3], b[3], n[3], r, t0, t1; int part; } CSEG;   /* a streak's piece: its ends' times */
+typedef struct CEVT { float p[3], n[3], r, t; int part; } CEVT;               /* a drop's splash on the body */
 
 #define MAX_DROPS 3200
 #define MAX_SEGS 3600
@@ -725,12 +733,66 @@ static void carFree(CARW *c)
 
 static int s_meshCap;
 
-static void meshTree(CMESH *m, const R3DOBJ *o, const float *im, int depth)
+static int invert4(const float *m, float *o);
+
+/* a node's matrix in the car's space (row vectors) */
+static int nodeIn(const R3DOBJ *o, const float *im, float *out)
+{
+    float inv[16];
+    int r, c;
+    if (!invert4(im, inv))
+        return 0;
+    for (r = 0; r < 4; r++)
+        for (c = 0; c < 4; c++)
+            out[r * 4 + c] = o->world[r * 4] * inv[c] + o->world[r * 4 + 1] * inv[4 + c] + o->world[r * 4 + 2] * inv[8 + c] +
+                             o->world[r * 4 + 3] * inv[12 + c];
+    return 1;
+}
+
+/* how far each suspension node has moved since the mesh was made */
+static void partsMove(CMESH *m, const float *im)
+{
+    int i, r, c;
+    for (i = 0; i < m->nPart; i++) {
+        float now[16];
+        if (!nodeIn(m->node[i], im, now))
+            continue;
+        for (r = 0; r < 4; r++)
+            for (c = 0; c < 4; c++)
+                m->move[i][r * 4 + c] = m->inv0[i][r * 4] * now[c] + m->inv0[i][r * 4 + 1] * now[4 + c] +
+                                        m->inv0[i][r * 4 + 2] * now[8 + c] + m->inv0[i][r * 4 + 3] * now[12 + c];
+    }
+}
+
+/* p (w 1: a place, 0: a direction) of part as it stands now, in the car's space */
+static void partAt(const CMESH *m, int part, const float *p, float w, float *out)
+{
+    const float *q;
+    float v[3];
+    int k;
+    memcpy(v, p, 12);
+    if (part < 1 || part > m->nPart) {
+        memcpy(out, v, 12);
+        return;
+    }
+    q = m->move[part - 1];
+    for (k = 0; k < 3; k++)
+        out[k] = v[0] * q[k] + v[1] * q[4 + k] + v[2] * q[8 + k] + w * q[12 + k];
+}
+
+static void meshTree(CMESH *m, const R3DOBJ *o, const float *im, int depth, int part)
 {
     const R3DOBJ *first, *c;
     int fi, j, k, g;
     if (!o || depth > 32 || (o->flags & 6))
         return;
+    if (m->nPart < PARTS && (ciHas(o->name, "AXLE") || !_strnicmp(o->name, "SPRING", 6))) {
+        float r0[16];
+        if (nodeIn(o, im, r0) && invert4(r0, m->inv0[m->nPart])) {
+            m->node[m->nPart++] = o;
+            part = m->nPart;
+        }
+    }
     if (o->faces && o->verts && !(o->flags & 8) && _strnicmp(o->name, "WHEEL_", 6) && !ciHas(o->name, "ANTENNA") &&
         !ciHas(o->name, "_shd") && !ciHas(o->name, "shadow"))
         for (fi = 0; fi < o->nFaces; fi++) {
@@ -750,6 +812,7 @@ static void meshTree(CMESH *m, const R3DOBJ *o, const float *im, int depth)
                     m->t = q, s_meshCap = cap;
                 }
                 t = &m->t[m->n];
+                t->part = part;
                 for (k = 0; k < 3; k++) {
                     float w[3], d[3];
                     worldOf(o, f->idx[ci[k]], w);
@@ -770,7 +833,7 @@ static void meshTree(CMESH *m, const R3DOBJ *o, const float *im, int depth)
         return;
     c = first;
     do {
-        meshTree(m, c, im, depth + 1);
+        meshTree(m, c, im, depth + 1, part);
         c = c->next;
     } while (c && c != first);
 }
@@ -807,7 +870,8 @@ static int meshMake(CMESH *m, const R3DINST *inst)
     float ext;
     meshFree(m);
     s_meshCap = 0;
-    meshTree(m, inst->root, inst->matrix, 0);
+    meshTree(m, inst->root, inst->matrix, 0, 0);
+    partsMove(m, inst->matrix);
     if (m->n < 8) {
         meshFree(m);
         return 0;
@@ -1161,7 +1225,7 @@ static void segAdd(CARW *c, CDROP *d, const float *n, float now)
         return;
     s = &c->seg[c->nSeg++ % MAX_SEGS];
     memcpy(s->a, d->from, 12), memcpy(s->b, d->p, 12), memcpy(s->n, n, 12);
-    s->r = d->r * 0.72f;
+    s->r = d->r * 0.72f, s->part = c->m.t[d->tri].part;
     s->t1 = now;
     s->t0 = now - sqrtf(dot3(l, l)) / max(d->v, 0.01f);
     memcpy(d->from, d->p, 12);
@@ -1171,9 +1235,11 @@ static void segAdd(CARW *c, CDROP *d, const float *n, float now)
 static void dripAdd(const CARW *c, const CDROP *d, const float *m)
 {
     DRIP *q = &s_drip[s_nDrip++ % MAX_DRIP];
+    float p[3];
     int k;
+    partAt(&c->m, c->m.t[d->tri].part, d->p, 1.0f, p);
     for (k = 0; k < 3; k++) {
-        q->p[k] = d->p[0] * m[k] + d->p[1] * m[4 + k] + d->p[2] * m[8 + k] + m[12 + k];
+        q->p[k] = p[0] * m[k] + p[1] * m[4 + k] + p[2] * m[8 + k] + m[12 + k];
         q->v[k] = c->vel[k] * 0.9f + (d->d[0] * m[k] + d->d[1] * m[4 + k] + d->d[2] * m[8 + k]) * d->v;
     }
     q->r = clampf(d->r * 0.6f, 0.0008f, 0.0018f);
@@ -1293,7 +1359,7 @@ static void eventAdd(CARW *c, int t, const float *hit, const float *ray, float r
     e = &c->evt[c->nEvt++];
     for (k = 0; k < 3; k++)
         e->p[k] = hit[k], e->n[k] = c->m.t[t].n[k] * s;
-    e->r = r, e->t = now;
+    e->r = r, e->t = now, e->part = c->m.t[t].part;
 }
 
 /* the real drops near by that meet the car in this frame land on it, where their path meets the body */
@@ -1605,8 +1671,8 @@ static void carsStep(const WMAP *map, const float *eye, float dt, int fresh)
                 c->drop[n].tri = -1, c->drop[n].run = 0;
             if (s_snowing)
                 snowGridMake(c, obj, kept, most);
-            logMsg("Rain: car %i (%s): %i triangles, %.2f x %.2f x %.2f m, up to %i drops at %.1f m", i, inst->name,
-                   c->m.n, c->m.hi[0] - c->m.lo[0], c->m.hi[1] - c->m.lo[1], c->m.hi[2] - c->m.lo[2], cap, dist);
+            logMsg("Rain: car %i (%s): %i triangles, %i moving parts, %.2f x %.2f x %.2f m, up to %i drops at %.1f m", i, inst->name,
+                   c->m.n, c->m.nPart, c->m.hi[0] - c->m.lo[0], c->m.hi[1] - c->m.lo[1], c->m.hi[2] - c->m.lo[2], cap, dist);
             for (n = 0; g_modern.carWater && !s_snowing && n < (int)(wet * (float)cap * 0.7f); n++)
                 dropLand(c, ray);   /* (another model of a wet car: as wet at once) */
         }
@@ -1666,7 +1732,7 @@ static void carsStep(const WMAP *map, const float *eye, float dt, int fresh)
 typedef struct CBRAIN {             /* nrainhlsl.h CbRain (b10) */
     float viewProj[16], world[16], invVP[16];
     float eye[4], fwd[4], px[4], vp[4], vel[4], camVel[4], drift[4], fogC[4], fogP[4], viewZ[4], sky[4], sun[4], amb[4],
-          film[4], layer[4], win[4], imp[4], tie[4], szP[4], hist[16][4];
+          film[4], layer[4], win[4], imp[4], tie[4], szP[4], hist[16][4], viewM[16], projM[16];
 } CBRAIN;
 
 enum { VS_DROP, VS_SPLASH, VS_DROPNEAR, VS_SPLASHNEAR, VS_SPLASHCAR, VS_FULL, VS_FILM, VS_BEAD, VS_COUNT };
@@ -1676,8 +1742,8 @@ static int s_state;                 /* 0 not made, 1 ready, -1 failed */
 static ID3D11VertexShader *s_vs[VS_COUNT];
 static ID3D11PixelShader *s_ps[PS_COUNT];
 static ID3D11InputLayout *s_il;
-static ID3D11Buffer *s_cb, *s_beadBuf, *s_evtBuf, *s_nearBuf;
-static ID3D11ShaderResourceView *s_beadSrv, *s_evtSrv, *s_nearSrv, *s_depthSrv;
+static ID3D11Buffer *s_cb, *s_beadBuf, *s_evtBuf, *s_nearBuf, *s_partBuf;
+static ID3D11ShaderResourceView *s_beadSrv, *s_evtSrv, *s_nearSrv, *s_depthSrv, *s_partSrv;
 static ID3D11Texture2D *s_depth;
 static D3D11_TEXTURE2D_DESC s_depthDesc;
 static ID3D11RasterizerState *s_rs, *s_rsFilm;
@@ -1717,6 +1783,8 @@ void nrainRelease(void)
     RELEASE(s_nearBuf, ID3D11Buffer);
     RELEASE(s_evtSrv, ID3D11ShaderResourceView);
     RELEASE(s_evtBuf, ID3D11Buffer);
+    RELEASE(s_partSrv, ID3D11ShaderResourceView);
+    RELEASE(s_partBuf, ID3D11Buffer);
     RELEASE(s_depthSrv, ID3D11ShaderResourceView);
     RELEASE(s_depth, ID3D11Texture2D);
     RELEASE(s_rs, ID3D11RasterizerState);
@@ -1820,6 +1888,7 @@ static int d3dMake(ID3D11Device *dev)
     bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
     ok = ok && SUCCEEDED(ID3D11Device_CreateBuffer(dev, &bd, NULL, &s_cb));
     ok = ok && typedBuffer(MAX_BEADS * 2, DXGI_FORMAT_R32G32B32A32_UINT, &s_beadBuf, &s_beadSrv);
+    ok = ok && typedBuffer(PARTS * 3, DXGI_FORMAT_R32G32B32A32_FLOAT, &s_partBuf, &s_partSrv);
     ok = ok && typedBuffer(MAX_EVTS * 2, DXGI_FORMAT_R32G32B32A32_FLOAT, &s_evtBuf, &s_evtSrv);
     ok = ok && typedBuffer(MAX_NEAR * 2, DXGI_FORMAT_R32G32B32A32_UINT, &s_nearBuf, &s_nearSrv);
     memset(&rd, 0, sizeof(rd));
@@ -2008,17 +2077,17 @@ static void dropBead(const CARW *c, const CDROP *d, unsigned *q)
     memcpy(q, p, 12);               /* (beadPut, with the face's normal already packed) */
     q[3] = c->m.t[d->tri].pn[d->side < 0], q[4] = packN(d->d);
     q[5] = half(d->r) | half(len) << 16, q[6] = 0u | 255u << 8 | 255u << 16;
-    q[7] = (unsigned)(d->seed * 65535.0f);
+    q[7] = (unsigned)(d->seed * 65535.0f) | (unsigned)c->m.t[d->tri].part << 16;
 }
 
-/* the standing drops' own buffer, written every fourth step only (one that starts to run or is swallowed in between
- * stays in it for a moment more) */
+/* the standing drops' own buffer, written once a step (every fourth was not enough: a drop that came to rest was in neither
+ * buffer till then and blinked) */
 static void standUp(ID3D11DeviceContext *ctx, CARW *c)
 {
     D3D11_MAPPED_SUBRESOURCE mp;
     unsigned *o;
     int i, n = 0;
-    if (c->standAt == (c->nStep >> 2) + 1u)
+    if (c->standAt == c->nStep + 1u)
         return;
     if (!c->standSrv && !typedBuffer(MAX_DROPS * 2, DXGI_FORMAT_R32G32B32A32_UINT, &c->stand, &c->standSrv))
         return;
@@ -2029,7 +2098,7 @@ static void standUp(ID3D11DeviceContext *ctx, CARW *c)
             dropBead(c, &c->drop[i], o + n++ * 8);
     ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)c->stand, 0);
     c->nStand = n;
-    c->standAt = (c->nStep >> 2) + 1u;
+    c->standAt = c->nStep + 1u;
 }
 
 /* a car's running drops and streaks into the buffer; how many */
@@ -2051,6 +2120,7 @@ static int beadsOf(const CARW *c, unsigned *o, int room)
         l = unit3(d);
         a1 = 1.0f - (s_clock - s->t1) / STREAK_LIFE, a0 = max(1.0f - (s_clock - s->t0) / STREAK_LIFE, 0.0f);
         beadPut(o + n * 8, mid, s->n, d, s->r * (0.55f + 0.45f * a1), l * 0.5f, 1, a1, a0, 0.0f);
+        o[n * 8 + 7] = (unsigned)s->part << 16;
         n++;
     }
     return n;
@@ -2164,6 +2234,7 @@ static void constants(R3D_CAMERA *cam, int index, const WMAP *map, const float *
             for (k = 0; k < 4; k++)
                 s_c.viewProj[r * 4 + c] += view[r * 4 + k] * proj[k * 4 + c];
     invert4(s_c.viewProj, s_c.invVP);
+    memcpy(s_c.viewM, view, 64), memcpy(s_c.projM, proj, 64);
     for (k = 0; k < 4; k++)
         s_c.world[k * 5] = 1.0f;
     memcpy(s_c.eye, eye, 12);
@@ -2260,10 +2331,28 @@ static void drawRain(ID3D11DeviceContext *ctx, WMAP *map, int samples)
     ID3D11DeviceContext_VSSetShaderResources(ctx, 22, 1, none);
 }
 
+/* the suspension's ways for vsBead (t25): three rows a part */
+static void partsUp(ID3D11DeviceContext *ctx, const CMESH *m)
+{
+    D3D11_MAPPED_SUBRESOURCE mp;
+    int i, k, j;
+    if (!m->nPart || FAILED(ID3D11DeviceContext_Map(ctx, (ID3D11Resource *)s_partBuf, 0, D3D11_MAP_WRITE_DISCARD, 0, &mp)))
+        return;
+    for (i = 0; i < m->nPart; i++)
+        for (k = 0; k < 3; k++)
+            for (j = 0; j < 4; j++)
+                ((float *)mp.pData)[i * 12 + k * 4 + j] = m->move[i][j * 4 + k];
+    ID3D11DeviceContext_Unmap(ctx, (ID3D11Resource *)s_partBuf, 0);
+    ID3D11DeviceContext_VSSetShaderResources(ctx, 25, 1, &s_partSrv);
+}
+
 static void drawCars(ID3D11DeviceContext *ctx)
 {
     D3D11_MAPPED_SUBRESOURCE mp;
     int first[CARS], count[CARS], i, k, n = 0, drips = 0, evts = 0;
+    for (i = 0; i < CARS; i++)
+        if (s_car[i].seen && s_car[i].inView && s_car[i].cap)
+            partsMove(&s_car[i].m, s_car[i].inst->matrix);
     if (g_modern.carWater) {
         ID3D11DeviceContext_IASetInputLayout(ctx, s_il);
         pipe(ctx, VS_FILM, PS_FILM, s_bAdd, s_dsTest, s_rsFilm);
@@ -2301,6 +2390,7 @@ static void drawCars(ID3D11DeviceContext *ctx)
                     memcpy(s_c.world, s_car[i].inst->matrix, sizeof(s_c.world));
                     s_c.layer[0] = 0.0f;
                     cbUp(ctx);
+                    partsUp(ctx, &s_car[i].m);
                     if (s_car[i].nStand && s_car[i].standSrv) {
                         ID3D11DeviceContext_VSSetShaderResources(ctx, 23, 1, &s_car[i].standSrv);
                         ID3D11DeviceContext_DrawInstanced(ctx, 6, (UINT)s_car[i].nStand, 0, 0);
@@ -2333,9 +2423,11 @@ static void drawCars(ID3D11DeviceContext *ctx)
             int j;
             for (j = 0; c->seen && m && j < c->nEvt && evts < MAX_EVTS; j++, evts++, o += 8) {
                 const CEVT *e = &c->evt[j];
+                float p[3], w[3];
+                partAt(&c->m, e->part, e->p, 1.0f, p), partAt(&c->m, e->part, e->n, 0.0f, w);
                 for (k = 0; k < 3; k++) {
-                    o[k] = e->p[0] * m[k] + e->p[1] * m[4 + k] + e->p[2] * m[8 + k] + m[12 + k];
-                    o[4 + k] = e->n[0] * m[k] + e->n[1] * m[4 + k] + e->n[2] * m[8 + k];
+                    o[k] = p[0] * m[k] + p[1] * m[4 + k] + p[2] * m[8 + k] + m[12 + k];
+                    o[4 + k] = w[0] * m[k] + w[1] * m[4 + k] + w[2] * m[8 + k];
                 }
                 o[3] = s_clock - e->t, o[7] = e->r;
             }
@@ -2352,6 +2444,7 @@ static void drawCars(ID3D11DeviceContext *ctx)
     {
         ID3D11ShaderResourceView *none = NULL;
         ID3D11DeviceContext_VSSetShaderResources(ctx, 23, 1, &none);
+        ID3D11DeviceContext_VSSetShaderResources(ctx, 25, 1, &none);
     }
 }
 

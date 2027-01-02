@@ -48,7 +48,7 @@ def sources():
     src = [rep.get(s, s) for s in bat_var('SRC') if s not in drop]
     # (sndmix.c is in build_vulkan.bat's SRC since 2026-11-17)
     src += ['src\\sound\\sndmix_sdl.c', 'src\\sound\\musmix.c', 'src\\plat\\sha256.c',
-            'src\\game\\introvid_sdl.c', 'src\\net\\upnpc.c', 'src\\plat\\pathfold.c',
+            'src\\game\\introvid_sdl.c', 'src\\plat\\pathfold.c',
             'src\\plat\\crash_posix.c']     # (2026-11-17: the crash handler and stall watchdog, linux.md 11)
     return src
 
