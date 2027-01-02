@@ -128,7 +128,10 @@ TEXTURE *nsnowTex(TEXTURE *src, int dirt)
  * bent edge, so the snow thins across the faces. Which edges bend: two faces at up to 78 degrees to each other, both
  * narrow across the edge and bent outwards (under 45 cm: a ball, a barrel on its side, a gun, a pipe); rock stays as it was. A
  * roof's or a crate's edge (wide faces, or 90 degrees) stays sharp. A mod's track has its faces twice, back to back: each
- * copy has its own side's value. The models are not changed. */
+ * copy has its own side's value. The models are not changed.
+ * The other bent faces (2026-12-30, the user: at a tree's roots the snow was cut off along the polygons) get the difference too,
+ * as the shader's second kind: it only lets the snow of a level face run out down the steep one beside it (nfieldhlsl.h
+ * snowDepth), up to 120 degrees where the steep one leans: a house's upright wall under its roof stays bare. */
 #define RND_COS 0.2f                /* 78 degrees */
 #define RND_WIDE 0.45f
 
@@ -190,8 +193,8 @@ static int bentOut(const R3DOBJ *o, const float *n, const R3DFACE *q, const floa
 /* the object's face corners in the faces' order: the smooth normal's y less the face's, x 0.4; NULL: nothing bends (or no memory) */
 float *nsnowRound(const R3DOBJ *o, int *nOut)
 {
-    int i, c, k, n = 0, nE = 0, cap = 64, any = 0, *start, *place, *next, *head, *g;
-    float (*nr)[3], (*sum)[3], *area, *out;
+    int i, c, k, n = 0, nE = 0, cap = 64, any = 0, *start, *place, *next, *head, *g, *w;
+    float (*nr)[3], (*wide)[3], *area, *out;
     unsigned char *rock, *bent, *gBent;
     RNDEDGE *e;
     for (i = 0; i < o->nFaces; i++)
@@ -203,15 +206,16 @@ float *nsnowRound(const R3DOBJ *o, int *nOut)
     next = (int *)malloc((size_t)o->nVerts * sizeof(int));
     head = (int *)malloc((size_t)cap * sizeof(int));
     g = (int *)malloc((size_t)n * sizeof(int));
+    w = (int *)malloc((size_t)n * sizeof(int));
+    wide = (float (*)[3])calloc((size_t)n, 12);
     nr = (float (*)[3])calloc((size_t)o->nFaces, 12);
-    sum = (float (*)[3])calloc((size_t)n, 12);
     area = (float *)calloc((size_t)o->nFaces, 4);
     out = (float *)calloc((size_t)n, 4);
     rock = (unsigned char *)calloc((size_t)o->nFaces, 1);
     bent = (unsigned char *)calloc((size_t)o->nFaces, 1);
     gBent = (unsigned char *)calloc((size_t)n, 1);
     e = (RNDEDGE *)malloc((size_t)n * sizeof(RNDEDGE));
-    if (!start || !place || !next || !head || !g || !nr || !sum || !area || !out || !rock || !bent || !gBent || !e)
+    if (!start || !place || !next || !head || !g || !nr || !area || !out || !rock || !bent || !gBent || !e || !w || !wide)
         goto done;
     /* the places: vertices within a millimetre are one */
     memset(head, 0xff, (size_t)cap * sizeof(int));
@@ -240,7 +244,7 @@ float *nsnowRound(const R3DOBJ *o, int *nOut)
             m[0] += (a[1] - b[1]) * (a[2] + b[2]);
             m[1] += (a[2] - b[2]) * (a[0] + b[0]);
             m[2] += (a[0] - b[0]) * (a[1] + b[1]);
-            g[k + c] = k + c;
+            g[k + c] = w[k + c] = k + c;
         }
         l = sqrtf(dot3(m, m));
         area[i] = l * 0.5f;
@@ -273,7 +277,16 @@ float *nsnowRound(const R3DOBJ *o, int *nOut)
                 int p = e[x].face, q = e[y].face, s;
                 float co = dot3(nr[p], nr[q]);
                 /* (not rock: 2026-12-29, on ps2_texas' cliffs it made hard white patches) */
-                if (p == q || rock[p] || rock[q] || co < RND_COS || edgeOn(e, i, k, x, nr) != y || edgeOn(e, i, k, y, nr) != x)
+                if (p == q || co < (fabsf(nr[p][1]) > 0.02f && fabsf(nr[q][1]) > 0.02f ? -0.5f : RND_COS) || edgeOn(e, i, k, x, nr) != y || edgeOn(e, i, k, y, nr) != x)
+                    continue;
+                for (s = 0; s < 2; s++) {   /* (the second kind: over every such edge) */
+                    int at = s ? e[i].b : e[i].a, u = cornerAt(&o->faces[p], place, at), v = cornerAt(&o->faces[q], place, at);
+                    if (u >= 0 && v >= 0)
+                        w[rndRoot(w, start[p] + u)] = rndRoot(w, start[q] + v);
+                }
+                if (co < 0.985f)
+                    any = 1;
+                if (rock[p] || rock[q] || co < RND_COS)
                     continue;
                 if (area[p] > 0.5f * RND_WIDE * len || area[q] > 0.5f * RND_WIDE * len)
                     continue;
@@ -286,7 +299,7 @@ float *nsnowRound(const R3DOBJ *o, int *nOut)
                         g[rndRoot(g, start[p] + u)] = rndRoot(g, start[q] + v);
                 }
                 if (co < 0.985f)      /* (10 degrees: not a quad a little out of plane) */
-                    any = bent[p] = bent[q] = 1;
+                    bent[p] = bent[q] = 1;
             }
     }
     if (!any)
@@ -300,31 +313,42 @@ float *nsnowRound(const R3DOBJ *o, int *nOut)
         for (c = 0; c < o->faces[i].n; c++)
             if (gBent[rndRoot(g, start[i] + c)])
                 bent[i] = 1;
+    /* so do the small faces joined to it (the rest of a tree's roots): two kinds side by side made a hard edge */
+    for (k = 1; k; ) {
+        memset(gBent, 0, (size_t)n);
+        for (i = 0; i < o->nFaces; i++)
+            for (c = 0; bent[i] && c < o->faces[i].n; c++)
+                gBent[rndRoot(w, start[i] + c)] = 1;
+        for (k = i = 0; i < o->nFaces; i++)
+            for (c = 0; !bent[i] && !rock[i] && area[i] < 1.0f && c < o->faces[i].n; c++)
+                if (gBent[rndRoot(w, start[i] + c)])
+                    bent[i] = 1, k = 1;
+    }
     for (i = 0; i < o->nFaces; i++) {
         const R3DFACE *f = &o->faces[i];
         for (c = 0; c < f->n; c++) {        /* (by the corner's angle: how a face is cut into triangles does not count) */
             const float *p = o->verts[f->idx[c]], *a = o->verts[f->idx[(c + 1) % f->n]], *b = o->verts[f->idx[(c + f->n - 1) % f->n]];
-            float u[3], v[3], w, *m = sum[rndRoot(g, start[i] + c)];
+            float u[3], v[3], an, *mw = wide[rndRoot(w, start[i] + c)];
             for (k = 0; k < 3; k++)
                 u[k] = a[k] - p[k], v[k] = b[k] - p[k];
-            w = sqrtf(dot3(u, u) * dot3(v, v));
-            w = w > 1e-12f ? acosf(max(-1.0f, min(1.0f, dot3(u, v) / w))) : 0.0f;
+            an = sqrtf(dot3(u, u) * dot3(v, v));
+            an = an > 1e-12f ? acosf(max(-1.0f, min(1.0f, dot3(u, v) / an))) : 0.0f;
             for (k = 0; k < 3; k++)
-                m[k] += nr[i][k] * w;
+                mw[k] += nr[i][k] * an;
         }
     }
     for (i = 0; i < o->nFaces; i++)
         for (c = 0; c < o->faces[i].n; c++) {
-            const float *m = sum[rndRoot(g, start[i] + c)];
+            const float *m = wide[rndRoot(w, start[i] + c)];
             float l = sqrtf(dot3(m, m));
             out[start[i] + c] = l > 1e-6f ? m[1] / l - nr[i][1] : 0.0f;
         }
-    for (i = 0; i < o->nFaces; i++)     /* (0 none, about 1/8 round; the shader's kind over 1, rock, is not used) */
+    for (i = 0; i < o->nFaces; i++)     /* (0 none, about 1/8 round, about 3/8 the second kind) */
         for (c = 0; c < o->faces[i].n; c++)
-            out[start[i] + c] = bent[i] ? (out[start[i] + c] * 0.2f + 0.5f) * 0.25f : 0.0f;
+            out[start[i] + c] = (out[start[i] + c] * 0.2f + (bent[i] ? 0.5f : 1.5f)) * 0.25f;
     *nOut = n;
 done:
-    free(start), free(place), free(next), free(head), free(g), free(nr), free(sum), free(area), free(rock), free(e), free(bent), free(gBent);
+    free(start), free(place), free(next), free(head), free(g), free(nr), free(area), free(rock), free(e), free(bent), free(gBent), free(w), free(wide);
     if (!any) {
         free(out);
         return NULL;

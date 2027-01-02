@@ -1345,6 +1345,10 @@ static unsigned fxOf(const NRPASS *p, unsigned fvf, NRFXC *c)
     memcpy(c->shadowParam, g_d8.cb.shadowParam, sizeof(c->shadowParam));
     memcpy(c->shInst, g_d8.cb.shInst, sizeof(c->shInst));
     memcpy(c->shInstP, g_d8.cb.shInstP, sizeof(c->shInstP));
+    {   /* (rain under a dark sky, nfield.h's maps are there: the baked sunshine under a roof is brought down to this) */
+        const WEATHERDEF *wd = g_modern.rain3d ? weatherDef() : NULL;
+        c->shInstP[3] = wd && wd->rain && wd->overcast && !wd->snow ? 0.42f : 0.0f;
+    }
     c->aoCtl[0] = g_d8.aoPhase && !g_d8.offTarget ? 1u : 0u;   /* (not in the reflections' own targets) */
     c->aoCtl[1] = p->blendOn ? 1u : 0u;
     memcpy(c->aoP, g_d8.cb.aoP, sizeof(c->aoP));
@@ -1404,7 +1408,7 @@ static unsigned fxOf(const NRPASS *p, unsigned fvf, NRFXC *c)
         if (nsssFx(t, s, lit, dir, col, &s_sssC) >= 0)
             fx |= PF_SSS | PF_FULL;
     }
-    if (g_modern.groundBlend && fvf && !(fx & (PF_FOL | PF_GRID | PF_SSS)) && !g_d8.shPass && !g_d8.offTarget && ngbOn())
+    if (ngbWanted() && fvf && !(fx & (PF_FOL | PF_GRID | PF_SSS)) && !g_d8.shPass && !g_d8.offTarget && ngbOn())
         fx |= PF_GB | PF_FULL;      /* (GroundBlend; Subsurface has its constants in the same place) */
     if (g_modern.sky && fvf) {      /* (atmo, Sky: the dome's texture filtered better, the output dithered) */
         int s;

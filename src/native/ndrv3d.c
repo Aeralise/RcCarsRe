@@ -34,6 +34,7 @@
 #include "texdepth.h"
 #include "vr.h"
 #include "snow.h"
+#include "weather.h"
 #include "nr.h"
 #include "plat.h"
 #include "nstate.h"
@@ -1863,7 +1864,7 @@ static int objDrawNow(R3DOBJ *o, int cull, int first, int count)
     OBJHW *h = (OBJHW *)o->hw;
     int i, pass, r, round, rounds = 1, sea = 0, plGlow = 0, levelCube = 0;
     unsigned plMask = 0;
-    float plEmis[3];
+    float plEmis[3], propLight = 1.0f;
     (void)cull;
     (void)first;
     (void)count;
@@ -1921,6 +1922,9 @@ static int objDrawNow(R3DOBJ *o, int cull, int first, int count)
     nvegFoliageObject(o);           /* (veg, [Nature] Foliage: its crown, nveg.c) */
     d8EmitBrake(nightInstBraking(o->inst));     /* (modern Night: a braking car's emissive tails; 1 by day) */
     d8EmitBoost(nightInstBoost(o->inst));       /* (... a boosting car's beacons: a mod's _emitboost) */
+    /* (a level mesh without any light of its own, no instance, sky, water or lit vertices: as dark as the weather) */
+    if (!o->inst && !objVertexLit(o) && !(o->draw & 0x40) && (o->draw & 3) != 1 && !sea)
+        propLight = weatherPropLight(o);
     if (g_drvPointLights)           /* (PointLights=1: the view's lights that reach the object) */
         plMask = ptLightObject(o, plEmis, &plGlow);
     for (round = 0; round < rounds; round++) {
@@ -1981,8 +1985,9 @@ static int objDrawNow(R3DOBJ *o, int cull, int first, int count)
                 if (g_modern.ssao || g_modern.gi)   /* (SSAO: light-mapped surfaces hold the level's baked
                                          * occlusion; the instances are the dynamic occluders, GI: weak sources) */
                     d8SsaoSurface(S_LM1(&m->setup) && (modeFlags() & 0x80000), o->inst != NULL);
-                if (g_modern.groundBlend)   /* ([Surfaces] GroundBlend, ngndblend.c) */
+                if (ngbWanted())   /* ([Surfaces] GroundBlend, ngndblend.c) */
                     ngbDraw(m->proc == 0x464e50 && !pass && !sea && !g_drvReflPass ? o : NULL, S_BAS1(&m->setup));
+                d8WeatherDim(propLight < 1.0f && ownColourPass(m, pass) && !S_LM1(&m->setup) ? propLight : 1.0f);
                 drawEntry(o, h, sh);
                 if (g_modern.fur3d && !pass && !round && o->inst && !g_drvReflPass && !(o->draw & 1))
                     furEntry(o, h, sh, S_BAS1(&m->setup));  /* ([Nature] Fur3D: its hair, nfur.c) */
@@ -1990,13 +1995,14 @@ static int objDrawNow(R3DOBJ *o, int cull, int first, int count)
                     foliageFill(o, h, i, S_BAS1(&m->setup), rounds);    /* ([Nature] Foliage: the crowns filled out) */
                 pass++;
             } while (r == 2);
+            d8WeatherDim(1.0f);
             if (m->end)
                 m->end(pass, &m->setup);
             if (sea && !snowFrozen())  /* (modern Snow: the ice has no water pass) */
                 waterFxEntry(o, h, sh, m);
         }
     }
-    if (g_modern.groundBlend)
+    if (ngbWanted())
         ngbDraw(NULL, NULL);
     envCubeRestore();               /* (Reflections=realtime) */
     if (levelCube)

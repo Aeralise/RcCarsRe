@@ -212,12 +212,17 @@ static const char s_fxSnow[] =
     /* (Snow3D, nsnow.c nsnowRound: on a round thing of few faces and on rock the normal's y runs smoothly over the edges) */
     /* (and its edge there is uneven; on the round things it lies a little down the side, over a wider band) */
     "      float rnK = i.wpos.w - 1;\n"
-    "      if (rnK > 0.05) {\n"
-    "        float ry = clamp(sfn.y + (rnK - (rnK > 1 ? 1.5 : 0.5)) * 5, -1, 1); float3 rp = i.wpos.xyz * (rnK > 1 ? 0.35 : 1);\n"
+    "      if (rnK > 1) snRd = max((rnK - 1.5) * 5, 0);\n"      /* (roots, banks, rock: nfieldhlsl.h snowDepth) */
+    "      else if (rnK > 0.05) {\n"
+    "        float ry = clamp(sfn.y + (rnK - 0.5) * 5, -1, 1); float3 rp = i.wpos.xyz;\n"
     "        float rn = fNoise(rp.xz * 9 + rp.y * float2(7, 5)) * 0.6 + fNoise(rp.zx * 23 + rp.y * float2(19, 17)) * 0.4;\n"
     "        ry += (rn - 0.5) * 0.3 * saturate((0.8 - ry) * 3);\n"
-    "        sfn.y = rnK > 1 ? ry : max(ry, 0.22 + 0.5 * ry);\n"
+    "        sfn.y = max(ry, 0.22 + 0.5 * ry);\n"
     "      }\n"
+    "\n#ifdef GBDM\n"
+    "      if (gbHt > -0.3 && gbHt < 0.4) { float fq = fNoise(i.wpos.xz * 3.1 + i.wpos.y * 1.7) * 0.6 + fNoise(i.wpos.xz * 9.0 + i.wpos.y * 5.0) * 0.4;\n"
+    "        snFt = saturate((0.85 - sfn.y) * 5) * (1 - smoothstep(0.0, 0.08 + 0.26 * fq, gbHt)); }\n"
+    "\n#endif\n"
     /* (nfieldhlsl.h: the depth by the slope, smooth over the faces, the open sky and a noise; thin snow lets the ground's high
      * points through) */
     /* (snCtl.x 2: the traffic. Its roofs and bonnets carry the snow along, into a tunnel too: no sky, the pattern in the car's axes) */
@@ -321,6 +326,10 @@ static const char s_fxShadow[] =
     /* the realtime shadow (worked out above): a shadow leaves shK of the light */
     "  if (shadowCtl.x) {\n"
     "    cur.rgb *= min(lerp(shK, 1.0, shLit), g_folMul);\n"      /* (g_folMul: 1 without Foliage) */
+    /* (2026-12-30, the user: "there is light in the tunnel in a storm": the light map's sunshine through an opening) */
+    "\n#ifdef SNOW_M\n"
+    "    if (shInstP.w > 0 && shadowCtl.y && g_baked > shInstP.w) cur.rgb *= lerp(shInstP.w / g_baked, 1, skyOpen(i.wpos.xyz));\n"
+    "\n#endif\n"
     "    aoW *= lerp(1.0, 0.6, shLit * shFacing);\n"    /* SSAO: weaker in the sun (the ambient part) */
     "  }\n";
 

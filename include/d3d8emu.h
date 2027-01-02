@@ -276,6 +276,7 @@ float d8Wetness(void);              /* ([Graphics] Wetness) the surfaces' wetnes
 
 /* modern Snow weather (src\modern\snow.c; not in the original): while the cover is above 0, a draw of the
  * 3D path between d8SnowSurface(1) and (0) (a level mesh's own colour, drv3d.c) turns white where its face looks up */
+void d8WeatherDim(float k);         /* (native renderer: the next draws' own light x k, 1 none; ndrv3d.c, a level mesh without a light map) */
 void d8SnowCover(float cover);
 void d8SnowSurface(int on);         /* 0 off, 1 the ground, 2 the ice (a thin cover), 3 plants (foliage) */
 

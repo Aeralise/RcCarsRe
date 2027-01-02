@@ -109,7 +109,7 @@ static float waterAt(float x, float y, float z, int *kind)
     hx0 = (hx1 - hx0) / 0.26f, hz0 = (hz1 - hz0) / 0.26f;
     ny = 1.0f / sqrtf(1.0f + hx0 * hx0 + hz0 * hz0);
     p[0] = x, p[1] = h, p[2] = z;
-    fs = clampf((fldLevelC(p, ny) - 0.85f) * 8.0f, 0.0f, 1.0f) * clampf((ny - 0.68f) * 7.0f, 0.0f, 1.0f);     /* (nrmathlsl.h s_mtPost: the same slope) */
+    fs = clampf((fldLevelC(p, ny) - 0.92f) * 15.0f, 0.0f, 1.0f) * (k == RK_LOOSE || k == RK_WET ? clampf((ny - 0.68f) * 7.0f, 0.0f, 1.0f) : clampf((ny - 0.955f) * 25.0f, 0.0f, 1.0f));     /* (nrmathlsl.h s_mtPost: the same slope) */
     w *= clampf(fs * 5.0f, 0.0f, 1.0f) * clampf((nskyOpen(p) - 0.4f) * 2.0f, 0.0f, 1.0f);
     if (w <= 0.0f)
         return 0.0f;

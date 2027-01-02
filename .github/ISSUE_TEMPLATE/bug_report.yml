@@ -7,7 +7,7 @@ body:
     attributes:
       label: RcCarsRe version
       description: The number at the bottom left of the game's menus. "Latest" is not enough, please write the number.
-      placeholder: "0.4.0"
+      placeholder: "0.4.1"
     validations:
       required: true
   - type: textarea

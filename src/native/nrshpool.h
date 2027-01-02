@@ -439,7 +439,7 @@ static int shAhead(int kind, const void *key, unsigned fx)
         shQueue(e->job, NJ_LOW);
     } else {
         PSENT *e;
-        if ((((const PSKEY *)key)->fx & ~fx) || (((const PSKEY *)key)->gb && !g_modern.groundBlend))
+        if ((((const PSKEY *)key)->fx & ~fx) || (((const PSKEY *)key)->gb && !g_modern.groundBlend && !g_modern.snow3d))
             return 0;
         e = psSlot((const PSKEY *)key);
         if (!e || !e->job || e->job->refs != 1)

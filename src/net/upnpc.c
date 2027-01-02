@@ -1,5 +1,5 @@
-/* A small UPnP IGD client (new code, not in the original; 2026-11-17; include\upnpc.h): what the Windows build gets
- * from the UPnP NAT COM API (netupnp.c), for the Linux build:
+/* A small UPnP IGD client (new code, not in the original; 2026-11-17; include\upnpc.h): the router's port mapping without
+ * Windows' UPnP NAT COM API (netupnp.c):
  *   - SSDP: an M-SEARCH for the WANIPConnection:1 / WANPPPConnection:1 services (and the IGD device) to
  *     239.255.255.250:1900 over UDP; the first answer's LOCATION;
  *   - the description (HTTP/1.0 GET): the service's controlURL (absolute against URLBase or the location);
@@ -252,6 +252,20 @@ int upnpDiscover(UPNPDEV *dev, int timeoutMs)
     s = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     if (s == INVALID_SOCKET)
         return 0;
+    {   /* the search leaves on the default route's network, not on a VPN's or a virtual machine's (a UDP socket
+         * "connected" to a TEST-NET address, which sends nothing) */
+        SOCKET r = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+        if (r != INVALID_SOCKET) {
+            memset(&to, 0, sizeof(to));
+            to.sin_family = AF_INET;
+            to.sin_port = htons(9);
+            inet_pton(AF_INET, "192.0.2.1", &to.sin_addr);
+            if (!connect(r, (struct sockaddr *)&to, sizeof(to)) && !getsockname(r, (struct sockaddr *)&me, &len))
+                setsockopt(s, IPPROTO_IP, IP_MULTICAST_IF, (const char *)&me.sin_addr, sizeof(me.sin_addr));
+            closesocket(r);
+            len = sizeof(me);
+        }
+    }
     memset(&to, 0, sizeof(to));
     to.sin_family = AF_INET;
     to.sin_port = htons(SSDP_PORT);

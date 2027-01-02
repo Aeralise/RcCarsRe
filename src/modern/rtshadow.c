@@ -95,6 +95,7 @@ static int s_debug = -1, s_debugN;
 #define LVL_CAST_MAX 8192
 static R3DOBJ *s_lvlCast[LVL_CAST_MAX];
 static float s_lvlSphere[LVL_CAST_MAX][4];
+static unsigned char s_lvlHull[LVL_CAST_MAX];     /* never drawn: no lamp shadow */
 static int s_lvlN;
 static float s_zLo, s_zHi;          /* the level's boxes along z = -toLight (m); s_zLo > s_zHi: none */
 #define DEPTH_MARGIN 20.0f
@@ -297,6 +298,18 @@ static int castsStatic(const R3DOBJ *o)
     return castsLevel(o, 0);
 }
 
+/* an invisible collision hull: no face has a picture (2026-12-30: the one round beach_1's rubber ring laid dark panels on it in
+ * the head lamps) */
+static int hullMesh(const R3DOBJ *o)
+{
+    int f, l;
+    for (f = 0; f < o->nFaces; f++)
+        for (l = 0; l < o->faces[f].nLayers; l++)
+            if (o->faces[f].tex[l])
+                return 0;
+    return 1;
+}
+
 /* the level's casters and its extent along the light (z = -toLight) */
 static void levelCasters(void)
 {
@@ -344,6 +357,7 @@ static void levelCasters(void)
         logLevel(5, "rtshadow: level caster %s (%i faces, box %.1f %.1f %.1f .. %.1f %.1f %.1f)\n", o->name, o->nFaces,
                  o->bbox[0], o->bbox[1], o->bbox[2], o->bbox[3], o->bbox[4], o->bbox[5]);
         s_lvlCast[s_lvlN] = o;
+        s_lvlHull[s_lvlN] = (unsigned char)hullMesh(o);
         memcpy(s_lvlSphere[s_lvlN], c, sizeof(c));
         s_lvlSphere[s_lvlN][3] = sqrtf(r);
         s_lvlN++;
@@ -886,7 +900,7 @@ void rtShadowView(R3D_CAMERA *cam)
         for (i = 0; i < s_lvlN; i++) {  /* (the level's walls and the like: into the lamp's own layer) */
             const float *sp = s_lvlSphere[i];
             float dx = sp[0] - mid[0], dy = sp[1] - mid[1], dz = sp[2] - mid[2];
-            if (dx * dx + dy * dy + dz * dz < (r + sp[3]) * (r + sp[3]))
+            if (!s_lvlHull[i] && dx * dx + dy * dy + dz * dz < (r + sp[3]) * (r + sp[3]))
                 drvCastStatic(s_lvlCast[i]);
         }
     }

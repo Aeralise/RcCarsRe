@@ -1,7 +1,7 @@
 /* A small UPnP IGD client (new code, not in the original; 2026-11-17; src\net\upnpc.c): SSDP discovery of the
  * router's WANIPConnection / WANPPPConnection service, its description, and the SOAP actions AddPortMapping,
- * DeletePortMapping, GetExternalIPAddress over plain BSD sockets. Used by netupnp.c in the Linux build (Windows keeps
- * its own UPnP NAT COM API). The parsers are separate for the offline test (tools\upnptest.c). */
+ * DeletePortMapping, GetExternalIPAddress over plain BSD sockets. Used by netupnp.c (on Windows the UPnP NAT COM API
+ * is its second try). The parsers are separate for the offline test (tools\upnptest.c). */
 #ifndef UPNPC_H
 #define UPNPC_H
 

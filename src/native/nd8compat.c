@@ -566,6 +566,16 @@ void d8PointLightsSet(const float (*pos)[4], const float (*col)[4], int n, float
 /* (modern Night, d3d8emu.c nightApply) the draw's constants: the asked ones (plWant), with the night's own light
  * while the view's 3D pass is lit by it, except the multiplying blends and the draws between d8NightUnlit(1) and (0);
  * the backend calls it for the pass it binds (the blend decides), the emulation per draw */
+static float s_dim = 1.0f;
+void d8WeatherDim(float k)
+{
+    if (s_dim != k) {
+        before();
+        s_dim = k;
+        dirty();
+    }
+}
+
 void nrfNightApply(const NRPASS *p)
 {
     CBPLDRAW d = g_d8.plWant;
@@ -585,6 +595,14 @@ void nrfNightApply(const NRPASS *p)
             d.amb[2] = g_d8.nightAmb[2];
             d.amb[3] = 1.0f;
         }
+    }
+    if (s_dim < 1.0f && !s_nightUnlit && !(p->blendOn && (p->srcBlend == 9 || (p->srcBlend == 1 && p->dstBlend == 3)))) {
+        int k;
+        if (!d.ctl[0])
+            d.ctl[0] = 1, d.ctl[1] = (unsigned)g_d8.plCount, d.ctl[2] = 0;
+        for (k = 0; k < 3; k++)
+            d.amb[k] = (d.amb[3] > 0.0f ? d.amb[k] : 1.0f) * s_dim;
+        d.amb[3] = 1.0f;
     }
     if (g_modern.lampLights && !(p->blendOn && (p->srcBlend == 9 || (p->srcBlend == 1 && p->dstBlend == 3)))) {
         const D8TEXTURE *t = nrD8Of(p->tex[0]);     /* (LampLights: a lamp's glass itself shines, faintly by day) */
@@ -852,6 +870,7 @@ static void color4f(unsigned c, float *out)
 static int s_dfxPart;               /* d8DepthParticle: the 2D polygons are lit, soft particles */
 static float s_wet;                 /* the wetness now, 0 .. 1 */
 static double s_wetT;               /* (its clock) */
+static const WEATHERDEF *s_wetOf;   /* (the weather it belongs to) */
 
 /* the wetness of the weather: rain / storm wet the surfaces over 20 s, they dry over 2 minutes (snow, fog: none) */
 static float dfxWetness(void)
@@ -865,6 +884,12 @@ static float dfxWetness(void)
     }
     w = weatherDef();
     target = w && w->rain && !w->snow ? 1.0f : 0.0f;
+    if (w != s_wetOf) {             /* (2026-12-30: the race after a rainy one in another weather began with the old puddles, which stayed
+                                     * for two minutes of driving) */
+        s_wetOf = w;
+        if (target <= 0.0f)
+            s_wet = 0.0f;
+    }
     now = (double)platCounter() / (double)platCounterFreq();
     dt = s_wetT > 0.0 ? (float)(now - s_wetT) : 0.0f;
     s_wetT = now;

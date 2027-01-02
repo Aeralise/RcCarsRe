@@ -30,6 +30,7 @@ static const char s_rainLib[] =
     "  float4 tie;                  /* the window of the real drops: its middle x, z, its half side, 1 on */\n"
     "  float4 szP;                  /* the drops' sizes (1: 5 mm across): the smallest, the largest, the exponent */\n"
     "  float4 hist[16];             /* the rain's strength at the last 64 whole seconds (by second mod 64) */\n"
+    "  row_major float4x4 viewM, projM;    /* viewProj's parts: the film's depth worked out exactly as the car's (nrd3d11.c vsmain) */\n"
     "};\n"
     "cbuffer PLights : register(b7) { float4 plPos[32]; float4 plCol[32]; float4 plView; float4 plDir[32]; };\n"
     "Texture2D<float2> hMap : register(t20);\n"
@@ -85,7 +86,7 @@ static const char s_rainLib2[] =
     /* (kinds, nrain.c RK_*: 1 metal, 2 wood, from 6 water, plants, nothing) */
     "  int k = (int)(gy + 0.5); if (drift.w < 0.3 || k == 1 || k == 2 || k > 5) return 0;\n"
     "  float2 e = float2(0.2, 0), g = float2(top(p.xz + e.xy).x - top(p.xz - e.xy).x, top(p.xz + e.yx).x - top(p.xz - e.yx).x) / 0.4;\n"
-    "  float fs = saturate((rsqrt(1 + dot(g, g)) - 0.85) * 8);\n"
+    "  float fs = saturate((rsqrt(1 + dot(g, g)) - 0.92) * 15);\n"
     "  float v = pudN(p.xz * 0.7) * 0.6 + pudN(p.xz * 2.1 + 7.3) * 0.4 - 0.05 - 0.25 * (1 - fs);\n"
     "  return smoothstep(0.53, 0.66, v) * saturate(fs * 5) * drift.w;\n"
     "}\n"
@@ -349,11 +350,13 @@ static const char s_rainMark[] =
  * psBead the drops, pools and running streaks of nrain.c's simulation. The output's alpha takes from the picture, its
  * colour is added */
 static const char s_rainCar[] =
-    "Buffer<uint4> beads : register(t23);\n"
+    "Buffer<uint4> beads : register(t23); Buffer<float4> partT : register(t25);\n"
+    /* (a drop on an axle or a spring moves with it: its part's way from where the body's mesh was made, nrain.c partsUp) */
+    "float3 onPart(float3 p, uint k, float w) { if (k == 0u) return p; float4 q = float4(p, w); k = k * 3u - 3u; return float3(dot(partT.Load(k), q), dot(partT.Load(k + 1u), q), dot(partT.Load(k + 2u), q)); }\n"
     "struct FOut { float4 pos : SV_Position; float3 wp : TEXCOORD0; float3 lp : TEXCOORD1; };\n"
     "FOut vsFilm(float3 pos : POSITION) {\n"
     "  FOut o; float4 wp = mul(float4(pos, 1), world); o.wp = wp.xyz; o.lp = pos;\n"
-    "  o.pos = mul(wp, viewProj); return o;\n"
+    "  precise float4 cp = mul(mul(wp, viewM), projM); o.pos = cp; return o;\n"
     "}\n"
     "float4 psFilm(FOut i) : SV_Target {\n"
     "  float3 V = eye.xyz - i.wp; float d = length(V); V /= max(d, 1e-4);\n"
@@ -387,7 +390,7 @@ static const char s_rainCar[] =
      * alpha, -}, seed. mode 0 a drop (round to long), 1 a streak's piece, 2 a falling drip (in the world) */
     "BOut vsBead(uint iid : SV_InstanceID, uint vid : SV_VertexID) {\n"
     "  BOut o; uint4 a = beads.Load((uint)layer.x * 2u + iid * 2u), b = beads.Load((uint)layer.x * 2u + iid * 2u + 1u);\n"
-    "  float3 P = mul(float4(asfloat(a.xyz), 1), world).xyz, n = normalize(mul(unp(a.w), (float3x3)world)), t = normalize(mul(unp(b.x), (float3x3)world));\n"
+    "  uint pk = b.w >> 16; float3 P = mul(float4(onPart(asfloat(a.xyz), pk, 1), 1), world).xyz, n = normalize(mul(onPart(unp(a.w), pk, 0), (float3x3)world)), t = normalize(mul(onPart(unp(b.x), pk, 0), (float3x3)world));\n"
     "  float r = f16tof32(b.y & 0xffffu), len = f16tof32(b.y >> 16); uint mode = b.z & 255u;\n"
     "  float al = (float)(b.z >> 8 & 255u) / 255.0, a1 = (float)(b.z >> 16 & 255u) / 255.0;\n"
     "  float3 E = P - eye.xyz; float d = length(E), pw = px.x * d;\n"

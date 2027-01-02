@@ -282,13 +282,16 @@ static const char s_mtPost[] =
     /* (each height against its own texture's mean: else the shore jumps at the seam of two grounds) */
     "      float h0 = tdM.b - tdMap.SampleLevel(tdSmp, tdUv, 14).b, cv = 0.5 - (dtFade > 0 && mtC.y > 0 ? lerp(h0, dtM.b - dtlMap.SampleLevel(dfSmp, float3(dtP, mtB.x), 8).b, dtFade) : h0);\n"
     /* (fs: how level the ground is, by the height field's slope over 40 cm: a face's own normal cuts a puddle off at the
-     * face's edge; only a steep face, a rock's foot in level sand, never holds water. A slope draws the shore back; nrwater.h waterAt does the same) */
-    "      if ((mf & 0x1000) != 0) { float fs = saturate((fldLevel(i.wpos.xyz, tdN.y) - 0.85) * 8) * saturate((tdN.y - 0.68) * 7), hw = dfHollow(i.wpos.xz, cv, porous) - 0.25 * (1 - fs), fl = saturate(fs * 5) * wet;\n"
+     * face's edge; only a steep face, a rock's foot in level sand, never holds water, and planks, stone and asphalt none over about
+     * 15 degrees (2026-12-30: a puddle stood on beach_1's sloping ramp); loose ground's own hollows hold some. A slope draws the shore back; nrwater.h waterAt does the same) */
+    "      if ((mf & 0x1000) != 0) { float fs = saturate((fldLevel(i.wpos.xyz, tdN.y) - 0.92) * 15) * ((mf & 0x08) != 0 && mtA.y > 0.5 ? saturate((tdN.y - 0.68) * 7) : saturate((tdN.y - 0.955) * 25)), hw = dfHollow(i.wpos.xz, cv, porous) - 0.25 * (1 - fs), fl = saturate(fs * 5) * wet;\n"
     "        puddle = smoothstep(0.53, 0.66, hw) * fl; rim = smoothstep(0.42, 0.56, hw) * fl * (1 - puddle); }\n"
     "      puddle = max(puddle, smoothstep(0.55, 0.95, dmD) * smoothstep(0.5, 1, wet) * 0.8);\n"     /* (water in the ruts) */
     "      if (puddle > 0) {\n"
     "\n#ifdef RAIN_PUD\n"             /* (rain, Rain3D: the real drops' rings, none where a roof keeps them off or no rain falls) */
-    "        float2 rp = 0; if (tdDist < 30) { float ft = sqrt(length(tdDp1) * length(tdDp2)); rp = (rainRings(i.wpos.xyz, ft) + wheelRings(i.wpos.xyz, ft)) * saturate((30 - tdDist) * 0.1); }\n"
+    "        float2 rp = 0; if (tdDist < 30) { float ft = sqrt(length(tdDp1) * length(tdDp2)); rp = (rainRings(i.wpos.xyz, ft) + wheelRings(i.wpos.xyz, ft)) * saturate((30 - tdDist) * 0.1);\n"
+    /* (2026-12-30: seen flat from afar a pixel is longer than a ring is wide: the crests sparkled from frame to frame) */
+    "          float fl2 = max(length(tdDp1), length(tdDp2)) / 0.026; rp /= max(1, fl2 * sqrt(fl2)); }\n"
     "        Np = normalize(lerp(Np, tdN, puddle) - float3(rp.x, 0, rp.y) * 0.6 * puddle); rdSl = rp * puddle;\n"
     "\n#else\n"
     "        float2 rp = dfRipple(i.wpos.xz * 3.0, mtC.w) * 0.2 * wet;\n"
