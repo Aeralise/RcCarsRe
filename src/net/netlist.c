@@ -5,7 +5,8 @@
  * LAN (net.c sendQueries): only a game that answers gets a row, so an old list does no harm. Nothing about the player is
  * sent: it is one plain download. [Network] NetServerList=0: never.
  *  the file: "RCRELIST1", then a line "a.b.c.d port" per game.
- * Test aid (default off): RCCARSRE_SERVERLIST=<a file's path> is read in its place (private addresses allowed). */
+ * Test aid (default off): RCCARSRE_SERVERLIST=<a file's path> is read in its place (private addresses allowed);
+ * =web: the real one although NetBind is loopback. */
 #include <winsock2.h>
 #include <ws2tcpip.h>
 #ifdef _WIN32
@@ -106,6 +107,8 @@ static unsigned worker(void *arg)
 {
     static char text[4096];
     const char *aid = getenv("RCCARSRE_SERVERLIST");
+    if (aid && !strcmp(aid, "web"))
+        aid = NULL;
     int n = 0;
     (void)arg;
     text[0] = 0;
