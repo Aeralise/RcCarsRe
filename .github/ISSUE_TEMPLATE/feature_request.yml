@@ -1,0 +1,9 @@
+name: Idea or question
+description: A wish for the game, or something you want to ask
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: Your idea or question
+    validations:
+      required: true
