@@ -685,6 +685,18 @@ void r2dUiPhysicalSize(int *w, int *h)
         *h = s_physicalH;
 }
 
+/* The logical canvas is also needed outside the render scope: message-box members are created on a screen push,
+ * and enum hit regions are evaluated from the physical mouse dispatcher between UI render passes. */
+void r2dUiLogicalSize(int *w, int *h)
+{
+    int cw, ch;
+    r2dUiCanvas(s_physicalW, s_physicalH, &cw, &ch, NULL, NULL);
+    if (w)
+        *w = cw;
+    if (h)
+        *h = ch;
+}
+
 /* Convert a physical mouse position into fractions of the logical canvas. Outside the viewport returns 0. */
 int r2dUiMapPoint(int x, int y, float *out)
 {
