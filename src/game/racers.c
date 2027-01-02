@@ -244,6 +244,18 @@ typedef struct RACER {              /* the fields of the 0x150-byte entry used s
 #define FRAME_FLOATS 34             /* 0x88 bytes */
 
 static RACER s_racers[6];           /* 0x149a764 */
+/* API 1.32: an independent CARREC for every participant, kept after the race until the next racersSetup so
+ * onRaceEnd / results-screen scripts can save it. The game has at most six racers. */
+typedef struct SCRIPTREC {
+    CARREC rec;
+    int racerIndex, car, tires, booster, reson, paint;
+    int frameCap, tableCap, full, done;
+    char name[32];             /* driver's display name in the game's code page */
+    char vehicle[64];          /* the selected car / body name in the game's code page */
+} SCRIPTREC;
+static SCRIPTREC s_scriptRec[6];
+static int s_scriptRecCount, s_scriptRecOn, s_scriptRecIncomplete;
+static float s_scriptRecElapsed;
 static int s_count;                 /* 0x149a760 */
 static int s_classDone;
 static int s_running;
@@ -556,10 +568,13 @@ static float centreOfMass(int car)
 
 /* @ 0x502550 / 0x5025f0  a profile's frames (chunks 0x2250 { word, 0x260, 0x263 header, 0x264 frames 0x88 each,
  * 0x265 }; a chunk is a word tag and the file offset of the next one). The file stays loaded, frames point into it. */
-static int profileLoad(const char *path, CARPATH *cp)
+static int profileLoad(const char *path, const char *relativePath, CARPATH *cp)
 {
     unsigned size = 0, off;
-    unsigned char *buf = (unsigned char *)tioLoadFile(path, &size);
+    unsigned char *buf = NULL;
+    int scoped = luaModeCarProfileRead(relativePath, &buf, &size);
+    if (scoped == 0)
+        buf = (unsigned char *)tioLoadFile(path, &size);
     memset(cp, 0, sizeof(*cp));
     if (!buf)
         return 0;
@@ -1950,7 +1965,7 @@ static int carStoneHit(COLLOBJ *oa, COLLOBJ *ob, int ia, int ib, const float *sa
 static CARPATH s_spare[SPARE_MAX];
 static int s_nSpare;
 
-static int profileLoad(const char *path, CARPATH *cp);
+static int profileLoad(const char *path, const char *relativePath, CARPATH *cp);
 
 static void sparePathsFree(void)
 {
@@ -1963,7 +1978,7 @@ static void sparePathsFree(void)
 
 static void sparePathsLoad(int track)
 {
-    char sect[0x20], key[0x20], file[0x110], full[MAX_PATH], name[MAX_PATH];
+    char sect[0x20], key[0x20], file[0x110], full[MAX_PATH], name[MAX_PATH], relName[MAX_PATH];
     int n, i, len;
     sparePathsFree();
     _snprintf(sect, sizeof(sect), "AIRace%i", modTrackAiSect(track));
@@ -1976,14 +1991,18 @@ static void sparePathsLoad(int track)
             continue;
         for (i = 0; i < 3 && s_nSpare < SPARE_MAX; i++) {
             lstrcpynA(name, full, sizeof(name));
+            lstrcpynA(relName, file, sizeof(relName));
             len = (int)strlen(name);
             if (i > 0) {
-                if (len < 4)
+                int relLen = (int)strlen(relName);
+                if (len < 4 || relLen < 4)
                     break;
                 name[len - 4] = 0;
+                relName[relLen - 4] = 0;
                 strcat(name, i == 1 ? "_2.dat" : "_3.dat");
+                strcat(relName, i == 1 ? "_2.dat" : "_3.dat");
             }
-            if (profileLoad(name, &s_spare[s_nSpare]) && s_spare[s_nSpare].frames && s_spare[s_nSpare].count > 1)
+            if (profileLoad(name, relName, &s_spare[s_nSpare]) && s_spare[s_nSpare].frames && s_spare[s_nSpare].count > 1)
                 s_nSpare++;
             else
                 memFree(s_spare[s_nSpare].file), memset(&s_spare[s_nSpare], 0, sizeof(s_spare[0]));
@@ -2005,20 +2024,24 @@ int racersSparePathFrames(int k, const float **frames, int *stride)
  * ("Secondary path for oppponent %s not found" without it) and <path>_3.dat into + 0x41a0; the loop frame (car
  * data + 0x43b8) is one value: each file's chunk 0x2061 sets it and each load sets it to 0 when it is beyond that
  * file's last frame (0x5025f0). The car follows path 0 first (+ 0x6dc = 0). */
-static void aiPathsLoad(RACER *r, const char *full)
+static void aiPathsLoad(RACER *r, const char *full, const char *relativePath)
 {
-    char name[MAX_PATH];
+    char name[MAX_PATH], relName[MAX_PATH];
     int i, loop = 0, n;
     for (i = 0; i < 3; i++) {
         lstrcpynA(name, full, sizeof(name));
+        lstrcpynA(relName, relativePath, sizeof(relName));
         n = (int)strlen(name);
         if (i > 0) {
-            if (n < 4)
+            int relLen = (int)strlen(relName);
+            if (n < 4 || relLen < 4)
                 break;
             name[n - 4] = 0;
+            relName[relLen - 4] = 0;
             strcat(name, i == 1 ? "_2.dat" : "_3.dat");
+            strcat(relName, i == 1 ? "_2.dat" : "_3.dat");
         }
-        if (!profileLoad(name, &r->paths[i])) {
+        if (!profileLoad(name, relName, &r->paths[i])) {
             if (i == 0)
                 logLevel(2, "File %s with profile not found\n", name);
             else if (i == 1)
@@ -2179,7 +2202,7 @@ static int aiRacer(RACER *r, int track, int n, int mode)
     if (r->coeff < 0.5f || r->coeff > 2.0f)
         r->coeff = 1.0f;
     r->cm = centreOfMass(r->car);
-    aiPathsLoad(r, full);
+    aiPathsLoad(r, full, file);
     if (r->path.count > 0)
         stateMatrix(r->path.frames + 1, r->cm, r->start);
     logLevel(5, "RACE: AI %s starts at %.3f %.3f %.3f, z axis %.3f %.3f\n", r->name, r->start[12], r->start[13],
@@ -2227,7 +2250,7 @@ static int demoRacer(RACER *r, int track, int n)
         return 1;
     }
     lstrcpynA(r->pathFile, full, sizeof(r->pathFile));
-    aiPathsLoad(r, full);
+    aiPathsLoad(r, full, file);
     if (r->path.count > 0)
         stateMatrix(r->path.frames + 1, r->cm, r->start);
     return 1;
@@ -2255,7 +2278,7 @@ static void playerPath(RACER *r, int track, int which)
         return;
     }
     lstrcpynA(r->pathFile, full, sizeof(r->pathFile));
-    if (!profileLoad(full, &r->path))
+    if (!profileLoad(full, file, &r->path))
         logLevel(2, "File with profile not found\n");
 }
 
@@ -2311,7 +2334,7 @@ static void netStartPath(RACER *r, int track, int slot)
         return;
     }
     lstrcpynA(r->pathFile, full, sizeof(r->pathFile));
-    if (!profileLoad(full, &r->path))
+    if (!profileLoad(full, file, &r->path))
         logLevel(2, "File with profile not found\n");
 }
 
@@ -2838,6 +2861,17 @@ int racersSetup(void)
         if (!peopleCollRegister())      /* the People class and car-people (0x533ae0 / 0x5344b0), src\game\people.c */
             return 0;
         carCamLoadSettings();           /* 0x4f78d0 -> 0x4f9f10 */
+    }
+    /* A previous take remains available through its results screen; a new race owns a new take. */
+    {
+        int k;
+        for (k = 0; k < s_scriptRecCount; k++) {
+            memFree(s_scriptRec[k].rec.frames);
+            memFree(s_scriptRec[k].rec.table);
+        }
+        memset(s_scriptRec, 0, sizeof(s_scriptRec));
+        s_scriptRecCount = s_scriptRecOn = s_scriptRecIncomplete = 0;
+        s_scriptRecElapsed = 0.0f;
     }
     racersFree();
     carPhysLogOpen();                   /* (rebuild only: RCCARSRE_PHYSLOG) */
@@ -3546,6 +3580,201 @@ static void parkTest(float dt)
  * the input devices (0x482900 on 0x1490234), only its antenna steps and the physics step is skipped; the fly mode's
  * other parts (carcam.c 0x500bf0 / 0x5012f0, 0x4f6c90, burst.c 0x508400) are left out too, so the switch is never
  * on; and the debug recorder 0x4f3450. */
+/* ---- Lua API 1.32: the script-controlled multi-racer CarProfiles / GhostRecords recorder ---- */
+static SCRIPTREC *scriptRecForRacer(int index)
+{
+    int i;
+    for (i = 0; i < s_scriptRecCount; i++)
+        if (s_scriptRec[i].racerIndex == index)
+            return &s_scriptRec[i];
+    return NULL;
+}
+
+static int scriptRecGrowFrames(SCRIPTREC *r)
+{
+    int cap = r->frameCap ? r->frameCap * 2 : 512;
+    float *p;
+    if (cap > GHOST_CAPACITY)
+        cap = GHOST_CAPACITY;
+    if (cap <= r->frameCap)
+        return 0;
+    p = (float *)memRealloc(r->rec.frames, (size_t)cap * GHOST_FRAME_FLOATS * sizeof(float));
+    if (!p)
+        return 0;
+    r->rec.frames = p;
+    r->frameCap = cap;
+    r->rec.count = cap;
+    return 1;
+}
+
+static int scriptRecGrowTable(SCRIPTREC *r)
+{
+    int cap = r->tableCap ? r->tableCap * 2 : 64;
+    float *p;
+    if (cap > GHOST_CAPACITY)
+        cap = GHOST_CAPACITY;
+    if (cap <= r->tableCap)
+        return 0;
+    p = (float *)memRealloc(r->rec.table, (size_t)cap * 3 * sizeof(float));
+    if (!p)
+        return 0;
+    r->rec.table = p;
+    r->tableCap = cap;
+    return 1;
+}
+
+static void scriptRecFrame(RACER *r, float dt)
+{
+    SCRIPTREC *take = scriptRecForRacer(r->index);
+    CARPHYS *c = &r->phys;
+    float state[32];
+    unsigned hit[3], flags;
+    int force;
+    /* The first frame is captured immediately by racersScriptRecordStart(), including before GO (state 0). */
+    if (!take || take->done || (r->rc.state != 0 && r->rc.state != 1 && r->rc.state != 2))
+        return;
+    if (take->rec.frame >= take->frameCap && !scriptRecGrowFrames(take)) {
+        take->full = 1;
+        take->done = 1;
+        return;
+    }
+    if (c->hitLog.surface && take->rec.nTable >= take->tableCap && !scriptRecGrowTable(take)) {
+        take->full = 1;
+        hit[0] = 0;     /* keep the frame, but report that this contact was omitted */
+    } else
+        hit[0] = (unsigned)c->hitLog.surface;
+    hit[1] = (unsigned)c->hitLog.hit;
+    memcpy(&hit[2], &c->hitLog.speed, sizeof(hit[2]));
+    carPhysSaveState(c, state);
+    flags = ghostFrameFlags((int)c->ctrl[CTRL_FORW].flags, (int)c->ctrl[CTRL_BACK].flags,
+                            (int)c->ctrl[CTRL_JUMP].flags, c->brake, c->boost.firing,
+                            (int)c->ctrl[CTRL_LEFT].flags, (int)c->ctrl[CTRL_RIGHT].flags);
+    force = r->rc.state == 2;  /* preserve the finish state even if the last 20 ms sample was just written */
+    ghostRecordAdd(&take->rec, force, dt, state, flags, hit);
+    if (force)
+        take->done = 1;
+}
+
+int racersScriptRecordStart(void)
+{
+    int i;
+    if (!s_running || s_count < 1 || s_scriptRecOn)
+        return 0;
+    for (i = 0; i < s_scriptRecCount; i++) {
+        memFree(s_scriptRec[i].rec.frames);
+        memFree(s_scriptRec[i].rec.table);
+    }
+    memset(s_scriptRec, 0, sizeof(s_scriptRec));
+    s_scriptRecCount = 0;
+    s_scriptRecIncomplete = 0;
+    s_scriptRecElapsed = 0.0f;
+    for (i = 0; i < s_count && s_scriptRecCount < 6; i++) {
+        RACER *car = &s_racers[i];
+        SCRIPTREC *take;
+        if (!car->inst || !car->phys.inst) {
+            s_scriptRecIncomplete = 1;
+            continue;
+        }
+        take = &s_scriptRec[s_scriptRecCount];
+        memset(take, 0, sizeof(*take));
+        take->racerIndex = i;
+        take->car = car->car;
+        take->tires = car->tires;
+        take->booster = car->booster;
+        take->reson = car->reson;
+        take->paint = car->paint;
+        lstrcpynA(take->name, car->name, sizeof(take->name));
+        if (car->modCar >= 0)
+            modLookName(car->modCar, take->vehicle, sizeof(take->vehicle));
+        if (!take->vehicle[0] && !carInfo(car->car, take->vehicle, NULL, NULL, NULL, NULL))
+            _snprintf(take->vehicle, sizeof(take->vehicle) - 1, "Car%i", car->car + 1);
+        take->vehicle[sizeof(take->vehicle) - 1] = 0;
+        take->rec.frames = (float *)memAlloc((size_t)512 * GHOST_FRAME_FLOATS * sizeof(float));
+        take->rec.table = (float *)memAlloc((size_t)64 * 3 * sizeof(float));
+        if (!take->rec.frames || !take->rec.table) {
+            memFree(take->rec.frames);
+            memFree(take->rec.table);
+            memset(take, 0, sizeof(*take));
+            s_scriptRecIncomplete = 1;
+            continue;
+        }
+        take->frameCap = 512;
+        take->tableCap = 64;
+        take->rec.count = take->frameCap;
+        s_scriptRecCount++;
+        scriptRecFrame(car, 0.0f);     /* preserve the actual start pose as CarProfile frame zero */
+    }
+    if (!s_scriptRecCount)
+        return 0;
+    if (s_scriptRecCount < s_count)
+        s_scriptRecIncomplete = 1;
+    s_scriptRecOn = 1;
+    logLevel(2, "LUA: profile recorder started for %i racer(s)\n", s_scriptRecCount);
+    return 1;
+}
+
+void racersScriptRecordStop(void)
+{
+    if (s_scriptRecOn)
+        logLevel(2, "LUA: profile recorder stopped after %.2f s\n", (double)s_scriptRecElapsed);
+    s_scriptRecOn = 0;
+}
+
+void racersScriptRecordStatus(int *active, float *seconds, int *cars, int *frames, int *full)
+{
+    int i, n = 0, f = 0, atLimit = s_scriptRecIncomplete;
+    for (i = 0; i < s_scriptRecCount; i++) {
+        n++;
+        f += s_scriptRec[i].rec.frame;
+        atLimit |= s_scriptRec[i].full;
+    }
+    if (active) *active = s_scriptRecOn;
+    if (seconds) *seconds = s_scriptRecElapsed;
+    if (cars) *cars = n;
+    if (frames) *frames = f;
+    if (full) *full = atLimit;
+}
+
+int racersScriptRecordCount(void)
+{
+    return s_scriptRecCount;
+}
+
+int racersScriptRecordInfo(int take, int *racerIndex, int *car, int *frames, float *seconds,
+                           char *name, int size, char *vehicle, int vehicleSize)
+{
+    SCRIPTREC *r;
+    if (take < 0 || take >= s_scriptRecCount)
+        return 0;
+    r = &s_scriptRec[take];
+    if (racerIndex) *racerIndex = r->racerIndex;
+    if (car) *car = r->car;
+    if (frames) *frames = r->rec.frame;
+    if (seconds) *seconds = r->rec.time;
+    if (name && size > 0) lstrcpynA(name, r->name, size);
+    if (vehicle && vehicleSize > 0) lstrcpynA(vehicle, r->vehicle, vehicleSize);
+    return 1;
+}
+
+int racersScriptRecordWrite(int take)
+{
+    SCRIPTREC *r;
+    GHOSTPARTS parts;
+    int count, ok;
+    if (take < 0 || take >= s_scriptRecCount)
+        return 0;
+    r = &s_scriptRec[take];
+    count = r->rec.count;
+    r->rec.count = r->rec.frame;
+    parts.reson = r->reson;
+    parts.booster = r->booster;
+    parts.tires = r->tires;
+    parts.paint = r->paint;
+    ok = r->rec.frame > 0 && ghostWrite(&r->rec, 0, r->car, &parts);
+    r->rec.count = count;
+    return ok;
+}
+
 void racersFrame(float dt)
 {
     int i, running = 0;
@@ -3590,6 +3819,13 @@ void racersFrame(float dt)
         if (r->kind == 0 && r->rc.state == 1)       /* 0x4f3970's test of the controller's state */
             carPhysBoost(&r->phys, dt);
     }
+    if (s_scriptRecOn) {
+        int active = 0;
+        for (i = 0; i < s_count; i++)
+            if (s_racers[i].rc.state == 1) { active = 1; break; }
+        if (active)
+            s_scriptRecElapsed += dt;
+    }
     for (i = 0; i < s_count; i++) {
         RACER *r = &s_racers[i];
         float rest = dt;
@@ -3622,6 +3858,8 @@ void racersFrame(float dt)
             netCarSend(&r->net, &r->phys, &r->rc, netEvents(r), dt);
             netCarContactAge(&r->net, dt);
         }
+        if (s_scriptRecOn)
+            scriptRecFrame(r, dt);
         if (r->recOn && r->rec.time > -0.5f) {  /* 0x4f7383 .. 0x4f742e: the recording (0x502d00) with the frame's dt.
                                                  * (Its start at the player's own path, + 0x4388 with + 0x43b8, needs a
                                                  * recording time below -0.5, which nothing sets; the player's path is
@@ -3928,7 +4166,7 @@ struct RACERSREPLAY *racersReplayLoad(int track, int source, int n)
         return NULL;
     }
     strcat(file, ".dat");
-    if (!pathMake("CarProfiles", file, full) || !profileLoad(full, &r->path)) {
+    if (!pathMake("CarProfiles", file, full) || !profileLoad(full, file, &r->path)) {
         logLevel(2, "Menu3d: race: the path %s of %s %i not found\n", file, source ? "AI racer" : "demo car", n);
         memFree(r);
         return NULL;

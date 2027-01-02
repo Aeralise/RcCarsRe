@@ -472,7 +472,10 @@ void raceSetLap(const RACECAR *car, int lap)
         return;
     r->lap = lap;
     r->snap = 1;
-    r->nextCp = 1;
+    {
+        int n = raceCpCount();
+        r->nextCp = modeReverseCheckpoints() && n > 0 ? (lap > 0 ? n - 1 : 0) : 1;
+    }
     raceProgress(r, 0.0001f);
 }
 
@@ -481,7 +484,11 @@ int raceLastCheckpoint(const RACECAR *car)
 {
     const RACERREC *r = raceFindRacer(car);
     int n = raceCpCount();
-    return r ? (r->nextCp - 1 + n) % n : -1;
+    if (!r || n < 1)
+        return -1;
+    if (modeReverseCheckpoints() && !(r->lap == 0 && r->nextCp == 0))
+        return (r->nextCp + 1) % n;
+    return (r->nextCp - 1 + n) % n;
 }
 
 /* @ 0x4a5310 */
@@ -581,7 +588,10 @@ static int racePassCheckpoint(RACERREC *r)
     }
     if (r->nextCp == 0)
         raceLapCrossed(r);
-    r->nextCp = (r->nextCp + 1) % raceCpCount();
+    if (modeReverseCheckpoints())
+        r->nextCp = (r->nextCp + raceCpCount() - 1) % raceCpCount();
+    else
+        r->nextCp = (r->nextCp + 1) % raceCpCount();
     if (isPlayerCar(r->car)) {
         raceCpSound(0x25d);
         r->minDist = 2e6f;
@@ -598,10 +608,36 @@ static int racePassCheckpoint(RACERREC *r)
 
 /* @ 0x4ebba0  the corridor holding the car: first those of the segment before the next checkpoint, from its last
  * one backwards (state 1), then every other segment's (state 2), else none (state 0) */
+/* Before the first start/finish crossing the target is still cp_1, but Reverse approaches it along the
+ * opposite side of the line (the cp_1 -> cp_2 physical segment, traversed backwards). After the crossing,
+ * the target order is cp_N, cp_(N-1), ... cp_2, cp_1. */
+static int raceReverseRunUp(const RACERREC *r)
+{
+    return modeReverseCheckpoints() && r && r->lap == 0 && r->nextCp == 0;
+}
+
+/* Convert a forward physical corridor into the reverse route's distance coordinate. */
+static void raceReverseCorridorDistance(const float *edge, float frac, float target, float *dist, float *toCp)
+{
+    float cum = s_trackLen - (edge[14] + edge[12]);
+    corridorDistance(cum, edge[12], 1.0f - frac, target, dist, toCp);
+}
+
+static float raceReverseCheckpointDistance(int cp, int target)
+{
+    if (cp == 0)
+        return target ? s_trackLen : 0.0f;
+    return s_trackLen - s_cp[cp].startDist;
+}
+
+/* @ 0x4ebba0  the corridor holding the car: first those of the segment before the next checkpoint, from its last
+ * one backwards (state 1), then every other segment's (state 2), else none (state 0). Reverse uses the segment
+ * beginning at the target checkpoint: the car traverses its physical edges from end to start. */
 static int raceFindCorridor(RACERREC *r)
 {
     const float *p = r->car->matrix + 12, *edge;
-    int n = raceCpCount(), s = (n - 1 + r->nextCp) % n, e, c;
+    int n = raceCpCount(), reverse = modeReverseCheckpoints();
+    int s = reverse ? r->nextCp : (n - 1 + r->nextCp) % n, e, c;
     float f;
     for (e = raceCpEdgeCount(s) - 1; e >= 0; e--)
         if ((edge = raceCpEdge(s, e)) != NULL && corridorContains(p, edge, &f)) {
@@ -611,7 +647,7 @@ static int raceFindCorridor(RACERREC *r)
             r->frac = f;
             return 1;
         }
-    for (c = 0; c < raceCpCount(); c++) {
+    for (c = 0; c < n; c++) {
         if (c == s)
             continue;
         for (e = 0; e < raceCpEdgeCount(c); e++)
@@ -633,12 +669,15 @@ static int raceFindCorridor(RACERREC *r)
 static int raceProgress(RACERREC *r, float dt)
 {
     int prevState = r->corrState, prevCp = r->corrCp, prevEdge = r->corrEdge;
+    int reverse = modeReverseCheckpoints();
     float cpPos[3], distAtCp, dist = 0.0f, toCp = 0.0f, target;
     const float *edge = NULL;
     if (!raceCpGet(r->nextCp, cpPos, &distAtCp))
         return 0;
-    if (r->nextCp == 0)
-        distAtCp = raceTrackLength();
+    if (reverse)
+        distAtCp = raceReverseCheckpointDistance(r->nextCp, 1);
+    else if (r->nextCp == 0)
+        distAtCp = s_trackLen;
     raceFindCorridor(r);
     if (r->corrState != 0) {
         edge = raceCpEdge(r->corrCp, r->corrEdge);
@@ -646,9 +685,17 @@ static int raceProgress(RACERREC *r, float dt)
             return 0;
     }
     if (r->corrState == 1) {
-        corridorDistance(edge[14], edge[12], r->frac, distAtCp, &dist, &toCp);
+        if (reverse)
+            raceReverseCorridorDistance(edge, r->frac, distAtCp, &dist, &toCp);
+        else
+            corridorDistance(edge[14], edge[12], r->frac, distAtCp, &dist, &toCp);
     } else if (r->corrState == 2) {
-        r->cpAhead = corridorDistanceWrapped(edge[14], edge[12], r->frac, distAtCp, s_trackLen, &dist, &toCp);
+        if (reverse) {
+            float revCum = s_trackLen - (edge[14] + edge[12]);
+            r->cpAhead = corridorDistanceWrapped(revCum, edge[12], 1.0f - r->frac, distAtCp,
+                                                  s_trackLen, &dist, &toCp);
+        } else
+            r->cpAhead = corridorDistanceWrapped(edge[14], edge[12], r->frac, distAtCp, s_trackLen, &dist, &toCp);
     } else {
         if (prevState != 0 && (edge = raceCpEdge(prevCp, prevEdge)) != NULL) {
             const float *p = r->car->matrix + 12;
@@ -666,10 +713,19 @@ static int raceProgress(RACERREC *r, float dt)
             else
                 f = 0.0f;
             r->frac = f;
-            if (prevState == 1)
-                corridorDistance(edge[14], edge[12], f, distAtCp, &dist, &toCp);
-            else if (prevState == 2)
-                r->cpAhead = corridorDistanceWrapped(edge[14], edge[12], f, distAtCp, s_trackLen, &dist, &toCp);
+            if (prevState == 1) {
+                if (reverse)
+                    raceReverseCorridorDistance(edge, f, distAtCp, &dist, &toCp);
+                else
+                    corridorDistance(edge[14], edge[12], f, distAtCp, &dist, &toCp);
+            } else if (prevState == 2) {
+                if (reverse) {
+                    float revCum = s_trackLen - (edge[14] + edge[12]);
+                    r->cpAhead = corridorDistanceWrapped(revCum, edge[12], 1.0f - f, distAtCp,
+                                                          s_trackLen, &dist, &toCp);
+                } else
+                    r->cpAhead = corridorDistanceWrapped(edge[14], edge[12], f, distAtCp, s_trackLen, &dist, &toCp);
+            }
         }
         if (r->corrState == 0) {
             dist = (distAtCp - racePointDist(r->car->matrix + 12, cpPos)) * 0.75f;
@@ -819,14 +875,39 @@ static int raceArrowAndWrongWay(int view, RACERREC *r, float dt)
         return 0;
     a = &s_arrow[view];
     if (!a->fast) {
-        int neg = 0;
+        int neg = 0, reverse = modeReverseCheckpoints(), n = raceCpCount();
         if (r->corrState == 1) {
             e = r->corrEdge;
-            if (r->frac > 0.9f)
-                e++;
-            edge = raceCpEdge(r->corrCp, e);
+            if (reverse) {
+                neg = 1;
+                if (r->frac < 0.1f) {
+                    if (e > 0)
+                        edge = raceCpEdge(r->corrCp, e - 1);
+                    else {
+                        cp = (r->corrCp + n - 1) % n;
+                        edge = raceCpEdge(cp, raceCpEdgeCount(cp) - 1);
+                    }
+                } else
+                    edge = raceCpEdge(r->corrCp, e);
+            } else {
+                if (r->frac > 0.9f)
+                    e++;
+                edge = raceCpEdge(r->corrCp, e);
+            }
         } else if (r->corrState == 2) {
-            if (!r->cpAhead) {
+            if (reverse) {
+                e = r->corrEdge;
+                neg = 1;
+                if (r->frac < 0.1f) {
+                    if (e > 0)
+                        edge = raceCpEdge(r->corrCp, e - 1);
+                    else {
+                        cp = (r->corrCp + n - 1) % n;
+                        edge = raceCpEdge(cp, raceCpEdgeCount(cp) - 1);
+                    }
+                } else
+                    edge = raceCpEdge(r->corrCp, e);
+            } else if (!r->cpAhead) {
                 e = r->corrEdge;
                 neg = 1;
                 if (r->frac >= 0.1f)
@@ -872,11 +953,10 @@ static int raceArrowAndWrongWay(int view, RACERREC *r, float dt)
             a->wrong = dt + a->wrong;
         }
         if (a->wrong > 6.0f) {
-            cp = r->nextCp;
+            cp = reverse ? (raceReverseRunUp(r) ? r->nextCp : (r->nextCp + 1) % n)
+                         : (r->nextCp + n - 1) % n;
             wrong = 1;
-            if (cp == 0)
-                cp = raceCpCount();
-            if (raceCpGet(cp - 1, q, NULL)) {
+            if (raceCpGet(cp, q, NULL)) {
                 memcpy(p, r->car->matrix + 12, 12);
                 if (sqrtf((q[0] - p[0]) * (q[0] - p[0]) + (q[2] - p[2]) * (q[2] - p[2])) < 8.0f)
                     wrong = 0;
@@ -902,7 +982,11 @@ static int raceArrowAndWrongWay(int view, RACERREC *r, float dt)
             goto turn;
         }
     }
-    if (r->nextCp == 0) {
+    if (modeReverseCheckpoints()) {
+        int prev = (r->nextCp + 1) % raceCpCount();
+        from = prev == 0 ? 0.0f : s_trackLen - s_cp[prev].startDist;
+        to = r->nextCp == 0 ? s_trackLen : s_trackLen - s_cp[r->nextCp].startDist;
+    } else if (r->nextCp == 0) {
         from = 0.0f;
         raceCpGet(raceCpCount() - 1, NULL, &from);
         to = raceTrackLength();

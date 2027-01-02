@@ -68,6 +68,15 @@ int racersPathFrames(int i, int p, const float **frames, int *stride);
 int racersSparePathFrames(int k, const float **frames, int *stride);
 void racersGauges(const struct RACECAR *car, float *speed, float *mark, float *charge, float *chargeMax);
 
+/* API 1.32: script-driven recorder of every live racer. Start clears the previous take; stop keeps it for saving. */
+int racersScriptRecordStart(void);
+void racersScriptRecordStop(void);
+void racersScriptRecordStatus(int *active, float *seconds, int *cars, int *frames, int *full);
+int racersScriptRecordCount(void);
+int racersScriptRecordInfo(int take, int *racerIndex, int *car, int *frames, float *seconds,
+                           char *name, int size, char *vehicle, int vehicleSize);
+int racersScriptRecordWrite(int take); /* writes one CARPROFILES/GhostRecords-compatible file to current TIO handle */
+
 #ifdef RC_NATIVE_RENDER
 /* rebuild only (native renderer, nrain.c): the model of racer i a view draws (its own or a LOD's), NULL none */
 struct R3DINST *racersDrawnInst(int i, int view);

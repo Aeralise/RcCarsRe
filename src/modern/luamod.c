@@ -62,6 +62,8 @@
 #include "gmrdlg.h"
 #include "race.h"
 #include "racers.h"
+#include "tio.h"
+#include "saves.h"
 #include "racelogic.h"
 #include "devmode.h"
 #include "vr.h"
@@ -89,12 +91,7 @@
 #define LUA_MEM_LIMIT (64u << 20)   /* bytes per mod */
 #define LUA_MAX_ERRORS 5            /* errors before a mod's scripts are switched off */
 #define LUA_HOOK_STEP 1000          /* the count hook's step in instructions */
-#ifdef RC_NATIVE_RENDER             /* (1.26 and 1.27 need the native renderer, so the other builds stay 1.25; rc.events
-                                     * tells which later events they have) */
-#define LUA_API_VERSION "1.31"
-#else
-#define LUA_API_VERSION "1.25"
-#endif
+#define LUA_API_VERSION "1.32"     /* common API level in every build; native-renderer-only functions remain optional */
 /* (the API's history: 1.16, 2026-12-03: rc.weather, rc.carLamps, rc.carPart; 1.17, 2026-12-04:
                                  * rc.carLamps kind "siren"; 1.18, 2026-12-04: rc.checkpoint; 1.19, 2026-12-04:
                                  * rc.carTires; 1.20, 2026-12-05: rc.registerWeather, rc.weather's id; 1.21, 2026-12-05:
@@ -110,7 +107,8 @@
                                  * 1.29, 2026-12-30, every build: onProfile, rc.events;
                                  * 1.30, 2026-12-30, every build: native menu pages, Championship entries, career snapshots
                                  * and onCareer;
-                                 * 1.31, 2027-01-02, every build: rc.mods, rc.disableSelf) */
+                                 * 1.31, 2027-01-02, every build: rc.mods, rc.disableSelf; 1.32, 2027-01-02, every build:
+                                 * registerMode.checkpointOrder / carProfiles and rc.recording (reverse race paths) */
 #define STATS_MAX 1000              /* rc.stats keys per mod */
 #define CARS_MAX 64                 /* the racers the per-car event state follows */
 #define JUMP_MIN 0.25f              /* seconds in the air before onJump (bumps do not count) */
@@ -3716,6 +3714,40 @@ static LUAMOD *modeOwner(void)
     return NULL;
 }
 
+/* API 1.32: a mode's CarProfiles folder is a private overlay, not a global modfs replacement. racers.c passes the
+ * relative filename read from aiLayouts.ini (e.g. "surf\\start.dat") separately from the resolved physical path,
+ * so this works with any configured CarProfilesPath. Read only from the mod that registered the active mode. Return
+ * -1 on a missing scoped file so the normal profile is never substituted by accident; 0 means no scoped folder. */
+int luaModeCarProfileRead(const char *relativePath, unsigned char **data, unsigned *size)
+{
+    const MODEDEF *d = modeActiveDef();
+    LUAMOD *m;
+    char key[MAX_PATH];
+    size_t i, n, relLen;
+    if (data) *data = NULL;
+    if (size) *size = 0;
+    if (!d || !d->carProfileDir[0])
+        return 0;
+    m = modeOwner();
+    if (!m || !relativePath || !*relativePath || !data || !size)
+        return -1;
+    n = strlen(d->carProfileDir);
+    relLen = strlen(relativePath);
+    if (n + 1 + relLen >= sizeof(key))
+        return -1;
+    memcpy(key, d->carProfileDir, n);
+    key[n++] = '\\';
+    memcpy(key + n, relativePath, relLen + 1);
+    for (i = 0; key[i]; i++)
+        if (key[i] == '/') key[i] = '\\';
+    *data = (unsigned char *)modsOwnRead(m->index, key, size);
+    if (!*data) {
+        logWarn("Game mode [%s]: its CarProfiles file is missing: %s", d->id, key);
+        return -1;
+    }
+    return 1;
+}
+
 /* the calls that change the race's mode: only the active mode's own script (luaL_error otherwise) */
 static void needOwner(lua_State *L, const char *fn)
 {
@@ -3833,6 +3865,23 @@ static int fnRegisterMode(lua_State *L)
         return luaL_error(L, "rc.registerMode: needs 1 <= minCars <= maxCars <= %d", MODE_CARS);
     d.checkpoints = boolField(L, 1, "checkpoints", 1);
     d.laps = boolField(L, 1, "laps", d.checkpoints);
+    lua_getfield(L, 1, "checkpointOrder");  /* API 1.32: forward (default) or reverse (cp_1, cp_N, ... cp_2) */
+    if (!lua_isnil(L, -1)) {
+        const char *order = luaL_checkstring(L, -1);
+        if (strcmp(order, "forward") && strcmp(order, "reverse"))
+            return luaL_error(L, "rc.registerMode: checkpointOrder must be \"forward\" or \"reverse\"");
+        d.reverseCheckpoints = !strcmp(order, "reverse");
+    }
+    lua_pop(L, 1);
+    lua_getfield(L, 1, "carProfiles");     /* API 1.32: this mode's private CarProfiles folder */
+    if (!lua_isnil(L, -1)) {
+        const char *dir = luaL_checkstring(L, -1);
+        if (!texNameOk(dir) || strlen(dir) >= sizeof(d.carProfileDir))
+            return luaL_error(L, "rc.registerMode: carProfiles must be a safe relative folder path (up to %d characters)",
+                              (int)sizeof(d.carProfileDir) - 1);
+        texCopyName(d.carProfileDir, dir, sizeof(d.carProfileDir));
+    }
+    lua_pop(L, 1);
     lua_getfield(L, 1, "ai");
     ai = luaL_optstring(L, -1, "race");
     if (strcmp(ai, "race") && strcmp(ai, "script"))
@@ -4990,6 +5039,283 @@ static void pushSupportedEvents(lua_State *L)
     }
 }
 
+/* API 1.32: the script-controlled recorder writes one GhostRecords/CarProfiles .dat per captured racer. */
+static int fnRecordingStart(lua_State *L)
+{
+    lua_pushboolean(L, racersScriptRecordStart());
+    return 1;
+}
+
+static int fnRecordingStop(lua_State *L)
+{
+    racersScriptRecordStop();
+    lua_pushboolean(L, 1);
+    return 1;
+}
+
+static int fnRecordingStatus(lua_State *L)
+{
+    int active, cars, frames, full;
+    float seconds;
+    racersScriptRecordStatus(&active, &seconds, &cars, &frames, &full);
+    lua_newtable(L);
+    lua_pushboolean(L, active); lua_setfield(L, -2, "active");
+    lua_pushnumber(L, seconds); lua_setfield(L, -2, "seconds");
+    lua_pushinteger(L, cars); lua_setfield(L, -2, "cars");
+    lua_pushinteger(L, frames); lua_setfield(L, -2, "frames");
+    lua_pushboolean(L, full); lua_setfield(L, -2, "full");
+    return 1;
+}
+
+/* File-name component for rc.recording.save: keep UTF-8 letters, replace characters forbidden by Windows / paths,
+ * and avoid trailing dots / spaces. Names remain recognisable in the game's language. */
+static void recordingFilePart(const char *src, char *dst, int size, const char *fallback)
+{
+    const unsigned char *p = (const unsigned char *)(src ? src : "");
+    int n = 0, lastUnderscore = 0;
+    if (size < 2)
+        return;
+    while (*p && n < size - 5) {
+        unsigned char c = *p;
+        int bytes = 1, i, valid = 1;
+        if (c >= 0x80) {
+            if ((c & 0xe0) == 0xc0) bytes = 2;
+            else if ((c & 0xf0) == 0xe0) bytes = 3;
+            else if ((c & 0xf8) == 0xf0) bytes = 4;
+            else valid = 0;
+            for (i = 1; valid && i < bytes; i++)
+                if ((p[i] & 0xc0) != 0x80 || !p[i])
+                    valid = 0;
+            if (!valid)
+                bytes = 1;
+        }
+        if (bytes == 1) {
+            if (c < 0x20 || c == 0x7f || c == ' ' || c == '\t' ||
+                c == '<' || c == '>' || c == ':' || c == '"' || c == '/' || c == '\\' ||
+                c == '|' || c == '?' || c == '*')
+                c = '_';
+            if (c == '.' && n == 0)
+                c = '_';
+            if (c == '_' && lastUnderscore) {
+                p++;
+                continue;
+            }
+            dst[n++] = (char)c;
+            lastUnderscore = c == '_';
+            p++;
+        } else {
+            if (n + bytes >= size - 1)
+                break;
+            memcpy(dst + n, p, (size_t)bytes);
+            n += bytes;
+            lastUnderscore = 0;
+            p += bytes;
+        }
+    }
+    while (n > 0 && (dst[n - 1] == '.' || dst[n - 1] == ' '))
+        n--;
+    dst[n] = 0;
+    if (!n || strspn(dst, "_") == (size_t)n) {
+        lstrcpynA(dst, fallback, size);
+        return;
+    }
+    /* Windows device names are reserved even when followed by an extension. */
+    if (!_stricmp(dst, "CON") || !_stricmp(dst, "PRN") || !_stricmp(dst, "AUX") || !_stricmp(dst, "NUL") ||
+        !_stricmp(dst, "COM1") || !_stricmp(dst, "COM2") || !_stricmp(dst, "COM3") || !_stricmp(dst, "COM4") ||
+        !_stricmp(dst, "COM5") || !_stricmp(dst, "COM6") || !_stricmp(dst, "COM7") || !_stricmp(dst, "COM8") ||
+        !_stricmp(dst, "COM9") || !_stricmp(dst, "LPT1") || !_stricmp(dst, "LPT2") || !_stricmp(dst, "LPT3") ||
+        !_stricmp(dst, "LPT4") || !_stricmp(dst, "LPT5") || !_stricmp(dst, "LPT6") || !_stricmp(dst, "LPT7") ||
+        !_stricmp(dst, "LPT8") || !_stricmp(dst, "LPT9")) {
+        if (n + 2 < size) {
+            memmove(dst + 2, dst, (size_t)n + 1);
+            dst[0] = '_';
+            dst[1] = '_';
+        }
+    }
+}
+
+#ifdef _WIN32
+/* Win32's legacy file APIs use the active ANSI code page. If it cannot represent localized names, keep their identity
+ * with ASCII Unicode escapes instead of silently turning several different names into the same '?' filename. */
+static void recordingFilePartAscii(const char *src, char *dst, int size, const char *fallback)
+{
+    const unsigned char *p = (const unsigned char *)(src ? src : "");
+    int n = 0, lastUnderscore = 0;
+    if (size < 2)
+        return;
+    while (*p && n < size - 12) {
+        unsigned c = 0;
+        int bytes = 1, i, valid = 1;
+        char escaped[16];
+        if (*p < 0x80) {
+            unsigned char ch = *p++;
+            if (ch < 0x20 || ch == 0x7f || ch == ' ' || ch == '\t' ||
+                ch == '<' || ch == '>' || ch == ':' || ch == '"' || ch == '/' || ch == '\\' ||
+                ch == '|' || ch == '?' || ch == '*')
+                ch = '_';
+            if (ch == '.' && n == 0)
+                ch = '_';
+            if (ch == '_' && lastUnderscore)
+                continue;
+            dst[n++] = (char)ch;
+            lastUnderscore = ch == '_';
+            continue;
+        }
+        if ((*p & 0xe0) == 0xc0) bytes = 2, c = *p & 0x1f;
+        else if ((*p & 0xf0) == 0xe0) bytes = 3, c = *p & 0x0f;
+        else if ((*p & 0xf8) == 0xf0) bytes = 4, c = *p & 0x07;
+        else valid = 0;
+        for (i = 1; valid && i < bytes; i++) {
+            if ((p[i] & 0xc0) != 0x80 || !p[i])
+                valid = 0;
+            else
+                c = (c << 6) | (p[i] & 0x3f);
+        }
+        if (!valid) {
+            p++;
+            if (!lastUnderscore) dst[n++] = '_';
+            lastUnderscore = 1;
+            continue;
+        }
+        p += bytes;
+        if (c <= 0xffff)
+            _snprintf(escaped, sizeof(escaped) - 1, "_u%04X", c);
+        else
+            _snprintf(escaped, sizeof(escaped) - 1, "_u%06X", c);
+        escaped[sizeof(escaped) - 1] = 0;
+        i = (int)strlen(escaped);
+        if (n + i >= size - 1)
+            break;
+        memcpy(dst + n, escaped, (size_t)i);
+        n += i;
+        lastUnderscore = 0;
+    }
+    while (n > 0 && (dst[n - 1] == '.' || dst[n - 1] == ' '))
+        n--;
+    dst[n] = 0;
+    if (!n || strspn(dst, "_") == (size_t)n)
+        lstrcpynA(dst, fallback, size);
+}
+#endif
+
+static int fnRecordingSave(lua_State *L)
+{
+    LUAMOD *m = modOf(L);
+    const char *prefix = luaL_optstring(L, 1, "take");
+    char dir[MAX_PATH], path[MAX_PATH], ioPath[MAX_PATH], filename[MAX_PATH], stem[MAX_PATH];
+    char trackRaw[0x100] = "", trackText[0x100] = "", trackPart[64];
+    char driverRaw[64], driverText[128], driverPart[64];
+    char vehicleRaw[64], vehicleText[128], vehiclePart[64];
+    char *slash, *dot;
+    size_t i, n = strlen(prefix);
+    int take, takes, racer, car, frames, saved = 0, ok, suffix;
+    float seconds;
+    TIOHANDLE *h, *prev;
+    if (!n || n > 32 || prefix[0] == '.')
+        return luaL_error(L, "rc.recording.save: prefix must be 1..32 letters, digits, _ or -");
+    for (i = 0; i < n; i++)
+        if (!(isalnum((unsigned char)prefix[i]) || prefix[i] == '_' || prefix[i] == '-'))
+            return luaL_error(L, "rc.recording.save: prefix must contain only letters, digits, _ or -");
+
+    racersScriptRecordStop();
+    lstrcpynA(dir, m->ini, sizeof(dir));
+    dot = strrchr(dir, '.');
+    slash = strrchr(dir, '\\');
+    if (strrchr(dir, '/') && (!slash || strrchr(dir, '/') > slash))
+        slash = strrchr(dir, '/');
+    if (!dot || _stricmp(dot, ".ini") || !slash || slash < dir || slash[1] == 0)
+        return luaL_error(L, "rc.recording.save: cannot derive the mod save folder");
+    *slash = 0;
+    if (!savesMayWrite(dir)) {
+        logWarn("Lua [%s]: recorder output folder is outside Saves: %s", m->name, dir);
+        return luaL_error(L, "rc.recording.save: output folder is outside Saves");
+    }
+
+    if (!trackInfo(gsGetTrack(), trackRaw, NULL, NULL, NULL, NULL) || !trackRaw[0])
+        lstrcpynA(trackRaw, "Track", sizeof(trackRaw));
+    fromGame(trackRaw, trackText, sizeof(trackText));
+    recordingFilePart(trackText, trackPart, sizeof(trackPart), "Track");
+
+    makeModsDir(m->ini);
+    lua_newtable(L);
+    takes = racersScriptRecordCount();
+    for (take = 0; take < takes; take++) {
+        if (!racersScriptRecordInfo(take, &racer, &car, &frames, &seconds,
+                                    driverRaw, sizeof(driverRaw), vehicleRaw, sizeof(vehicleRaw)) || frames < 1)
+            continue;
+        fromGame(driverRaw, driverText, sizeof(driverText));
+        fromGame(vehicleRaw, vehicleText, sizeof(vehicleText));
+        _snprintf(filename, sizeof(filename) - 1, "Racer%02d", racer + 1);
+        filename[sizeof(filename) - 1] = 0;
+        recordingFilePart(driverText, driverPart, sizeof(driverPart), filename);
+        _snprintf(filename, sizeof(filename) - 1, "Car%i", car + 1);
+        filename[sizeof(filename) - 1] = 0;
+        recordingFilePart(vehicleText, vehiclePart, sizeof(vehiclePart), filename);
+
+        if (strlen(prefix) + strlen(trackPart) + strlen(driverPart) + strlen(vehiclePart) + 4 >= sizeof(stem))
+            continue;
+        sprintf(stem, "%s_%s_%s_%s", prefix, trackPart, driverPart, vehiclePart);
+#ifdef _WIN32
+        /* Prefer readable localized file names. On an ANSI code page without those characters, use stable _uXXXX
+         * escapes so Windows does not replace distinct names with the same question marks. */
+        if (strlen(dir) + strlen(stem) + 6 < sizeof(path)) {
+            sprintf(path, "%s\\%s.dat", dir, stem);
+            if (platUtf8ToCp(0, path, ioPath, sizeof(ioPath)) && strchr(ioPath, '?')) {
+                recordingFilePartAscii(trackText, trackPart, sizeof(trackPart), "Track");
+                recordingFilePartAscii(driverText, driverPart, sizeof(driverPart), "Racer");
+                recordingFilePartAscii(vehicleText, vehiclePart, sizeof(vehiclePart), "Car");
+                sprintf(stem, "%s_%s_%s_%s", prefix, trackPart, driverPart, vehiclePart);
+            }
+        }
+#endif
+        for (suffix = 1; suffix <= 99; suffix++) {
+            if (suffix == 1)
+                _snprintf(filename, sizeof(filename) - 1, "%s.dat", stem);
+            else
+                _snprintf(filename, sizeof(filename) - 1, "%s_%02d.dat", stem, suffix);
+            filename[sizeof(filename) - 1] = 0;
+            if (strlen(dir) + strlen(filename) + 2 >= sizeof(path))
+                break;
+            sprintf(path, "%s\\%s", dir, filename);
+#ifdef _WIN32
+            if (!platUtf8ToCp(0, path, ioPath, sizeof(ioPath)))
+                continue;
+#else
+            lstrcpynA(ioPath, path, sizeof(ioPath));
+#endif
+            if (platFileAttr(ioPath) == PLAT_ATTR_NONE)
+                break;
+        }
+        if (suffix > 99)
+            continue;
+        makeModsDir(path);
+        h = tioInitFile(ioPath, 6);
+        if (!h)
+            continue;
+        prev = tioGetHandle();
+        tioSetHandle(h);
+        ok = racersScriptRecordWrite(take);
+        tioSetHandle(prev);
+        tiohTermHandle(h);
+        if (!ok)
+            continue;
+        lua_newtable(L);
+        lua_pushstring(L, path); lua_setfield(L, -2, "file");
+        lua_pushstring(L, driverText); lua_setfield(L, -2, "name");
+        lua_pushstring(L, vehicleText); lua_setfield(L, -2, "vehicle");
+        lua_pushstring(L, trackText); lua_setfield(L, -2, "track");
+        lua_pushinteger(L, racer); lua_setfield(L, -2, "racer");
+        lua_pushinteger(L, car); lua_setfield(L, -2, "car");
+        lua_pushinteger(L, frames); lua_setfield(L, -2, "frames");
+        lua_pushnumber(L, seconds); lua_setfield(L, -2, "seconds");
+        lua_rawseti(L, -2, ++saved);
+        logLevel(2, "LUA [%s]: racer %i profile written: %s (%i frames)\n", m->name, racer, path, frames);
+    }
+    lua_pushinteger(L, saved);
+    lua_setfield(L, -2, "saved");
+    return 1;
+}
+
 static void openSandbox(LUAMOD *m)
 {
     static const luaL_Reg rcFuncs[] = {
@@ -5063,6 +5389,14 @@ static void openSandbox(LUAMOD *m)
     lua_setglobal(L, "os");
     lua_newtable(L);
     setFuncs(L, rcFuncs);
+    {
+        static const luaL_Reg recordingFuncs[] = {
+            {"start", fnRecordingStart}, {"stop", fnRecordingStop},
+            {"status", fnRecordingStatus}, {"save", fnRecordingSave}, {NULL, NULL}};
+        lua_newtable(L);
+        setFuncs(L, recordingFuncs);
+        lua_setfield(L, -2, "recording");
+    }
     lua_pushstring(L, LUA_API_VERSION);
     lua_setfield(L, -2, "version");
     lua_pushstring(L, m->name);

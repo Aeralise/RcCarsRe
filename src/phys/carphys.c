@@ -2019,9 +2019,16 @@ static void carPlaceAtCheckpoint(CARPHYS *c)       /* 0x508d50 (car, -1) */
         if (cp >= raceCpCount())
             cp = raceCpCount() - 1;
     }
-    if (cp >= 0 && raceCpGet(cp, pos, NULL) && (edge = raceCpEdge(cp, 0)) != NULL) {
-        ax = pos[0] + edge[3];
-        az = pos[2] + edge[5];
+    if (cp >= 0 && raceCpGet(cp, pos, NULL)) {
+        int reverse = modeReverseCheckpoints();
+        int segment = reverse ? (cp + raceCpCount() - 1) % raceCpCount() : cp;
+        int edgeIndex = reverse ? raceCpEdgeCount(segment) - 1 : 0;
+        edge = edgeIndex >= 0 ? raceCpEdge(segment, edgeIndex) : NULL;
+        if (edge) {
+            float sign = reverse ? -1.0f : 1.0f;
+            ax = pos[0] + sign * edge[3];
+            az = pos[2] + sign * edge[5];
+        }
     }
     dir[0] = ax - pos[0];
     dir[1] = 0.0f;

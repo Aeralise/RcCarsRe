@@ -124,8 +124,6 @@ void r2dUiSuspendBegin(void);
 void r2dUiSuspendEnd(void);
 /* Physical render-target dimensions, including while a fitted logical UI canvas is active. */
 void r2dUiPhysicalSize(int *w, int *h);
-/* Fitted logical UI canvas dimensions, available even outside r2dUiBegin/End (for widget creation / hit tests). */
-void r2dUiLogicalSize(int *w, int *h);
 int r2dUiActive(void);
 int r2dUiOffsetX(void);
 int r2dUiOffsetY(void);

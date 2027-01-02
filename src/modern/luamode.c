@@ -325,6 +325,12 @@ int modeNoLaps(void)
     return s_st.active && !s_st.d.laps;
 }
 
+/* API 1.32: a mode may traverse the physical checkpoint list in reverse without modifying the track. */
+int modeReverseCheckpoints(void)
+{
+    return s_st.active && s_st.d.checkpoints && s_st.d.reverseCheckpoints;
+}
+
 /* API 1.25 (registerMode's airTricks; 2026-12-11, the user's PS2-style Stunt Race): the air tricks' input is on */
 int modeAirTricks(void)
 {

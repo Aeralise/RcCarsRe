@@ -10,7 +10,7 @@ Scripts cannot change the race, the cars or the game's files, with one exception
 (chapter 6, API 1.4) runs the rules of its own races (single player, and since API 1.5 network races too).
 
 The language is [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, MIT licence, see
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.31** (`RcCarsRe.exe`). The 0.4.0 exe is
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). This page describes API version **1.32** in every build. Functions that require the native Direct3D 11 renderer (`rc.addLight`, `rc.objectPose`, `rc.menu3d`, and related events) are available only when that renderer is compiled in; test for them before use. The 0.4.0 exe is
 Direct3D 11 only, without VR (OpenXR) or Vulkan: the VR notes below apply only to builds that have VR.
 
 ## 1. Overview
@@ -86,7 +86,7 @@ Define these as global functions. All are optional.
 | `onResume()` | (1.1) the race goes on after a pause |
 | `onChat(name, text)` | (1.1) a network chat line arrived (your own lines too); `name` = the sender, `""` for server and game lines. Read only |
 | `onCountdown(n)` | (1.1) the race's countdown, at the same moment as its numbers and beeps: `n` = 3, 2, 1, and 0 at GO |
-| `onProfile(event, name)` | (1.29) `event` = `"created"` (the player screen made a new profile) or `"newchampionship"` ("New championship" was confirmed and the profile starts again); `name` = the profile's name. After the change took effect; a cancelled name or a declined question gives no event. Every build has it, also those whose `rc.version` is `"1.25"`: check `rc.events` |
+| `onProfile(event, name)` | (1.29) `event` = `"created"` (the player screen made a new profile) or `"newchampionship"` ("New championship" was confirmed and the profile starts again); `name` = the profile's name. After the change took effect; a cancelled name or a declined question gives no event. Every build has it, also those whose `rc.version` is `"1.32"`: check `rc.events` |
 | `onCareer()` | (1.30) the current profile or a value of `rc.career()` changed; at most once a frame. In every build, as `onProfile` |
 
 `car` is the car's number, 1 .. `rc.race().cars`. `results` is a list in place order; each entry has `car`,
@@ -109,7 +109,7 @@ For a function, check the function itself (`if rc.addLight then`).
 
 | Function | Returns |
 |---|---|
-| `rc.version` | the API version string: `"1.31"` in `RcCarsRe.exe`, `"1.25"` in the builds without the native Direct3D 11 renderer (Vulkan / VR, Linux). Those lack the functions and events of 1.26 and 1.27, and most of the rain and snow fields of 1.28 have no effect there; what 1.29, 1.30 and 1.31 added is in every build |
+| `rc.version` | the API version string (`"1.32"` in every build). Functions that require the native Direct3D 11 renderer (for example `rc.addLight`, `rc.objectPose`, `rc.menu3d`) and their events are optional; test their presence before use |
 | `rc.events` | (1.29) the events this exe calls, as a set: `{onLoad = true, onLap = true, ...}`, with the game mode events of chapter 6. An event it does not call is `nil`, e.g. `rc.events.onMenu3dFrame` without the native renderer |
 | `rc.modName` | the mod's name |
 | `rc.mods()` | (1.31) the list of all mods, and whether the game needs a restart (chapter 6b, "A mod that switches itself off") |
@@ -204,6 +204,10 @@ A mod reload ends the script light bar and the trigger effects.
 |---|---|
 | `rc.readFile(path)` | the file's bytes as a string, or `nil, message`. Only the script's own mod is read |
 | `rc.readUserFile(suffix)` | (1.2) the player's own file `Saves\Mods\<mod>.<suffix>` next to `RcCarsRe.exe` (for example `"controls.ini"`: settings that survive mod updates), or `nil, message`. Only that folder and the mod's own name; `suffix`: letters, digits, `_ . -` |
+| `rc.recording.start()` | (1.32) starts a new recording of every car in the current race: players, AI, ghosts and network participants; clears the previous take and immediately captures the current pose as frame zero. Returns `true` when started |
+| `rc.recording.stop()` | (1.32) stops recording but keeps the take available for saving |
+| `rc.recording.status()` | (1.32) `{active, seconds, cars, frames, full}`: recording state, elapsed duration, participant count, total samples, and a warning that data is incomplete because a participant could not be captured or a frame/contact buffer was full |
+| `rc.recording.save(prefix)` | (1.32) stops recording and writes one `CarProfiles` / `GhostRecords`-compatible `.dat` per captured car to `Saves\Mods\<prefix>_<track>_<driver>_<vehicle>.dat`. Returns `{saved, {file, name, vehicle, track, racer, car, frames, seconds}, ...}`; `prefix` is 1..32 letters, digits, `_` or `-`. Spaces and file-name-reserved characters become `_`; duplicate names receive a numeric suffix |
 | `rc.include(path)` | runs a `.lua` file of the own mod once and returns its result (later calls return the same result), like `require` |
 
 ### Settings
@@ -367,9 +371,17 @@ rc.registerMode{
   objects = "ctf_",                                 -- (1.23) the level's instances named ctf_... exist only in this mode
   tracks = {"ps2_croco"},                          -- (1.24) offered only on these tracks (none: every track)
   airTricks = true,                                -- (1.25) Jump held in the air spins the players' cars (flips, rolls, spins)
+  checkpointOrder = "reverse",                   -- (1.32) cp_1, cp_N, ... cp_2, then cp_1; default: "forward"
+  carProfiles = "CarProfiles/Reverse",           -- (1.32) this mode's private CarProfiles folder inside the mod
   aiPace = 0.8, aiCatchUp = false,                  -- (1.23) the AI cars' speed factor (0.5 .. 2) / no catch-up in this mode
 }
 ```
+
+`checkpointOrder = "reverse"` (1.32) changes only the order in which the track's physical checkpoints are passed: first `cp_1` (the start/finish line), then `cp_N`, `cp_(N-1)` and down to `cp_2`, then `cp_1` again. `rc.checkpoint(n)` and `onCheckpoint` keep the track's original physical numbering. This option applies only when `checkpoints = true`; the normal race and other modes are unchanged.
+
+`carProfiles` (1.32) points to a private CarProfiles folder inside the registering mod. File names and AI path selection still come from the standard `aiLayouts.ini`, but the matching `.dat` files are read from this folder. The overlay is strict: if a required file is missing from the mode's folder, the standard game's CarProfile is not substituted. `aiLayouts.ini` is not changed, and ordinary race profiles are not replaced.
+
+`rc.recording` (1.32) is a low-level trajectory recorder for Lua mods. The API does not assign keys or draw a HUD: the mod chooses its own controls, displays `status()` through `rc.hudText`, and calls `save()` when appropriate. It supports every active participant in Quick Race, Ghost Race and network races. It writes the game's original profile container; the output filename includes the timestamp, track name, driver's name and car model; duplicate names receive a numeric suffix. Files are saved under `Saves\Mods`, so they can be copied into a mode mod's `CarProfiles` folder and renamed to the paths selected by `aiLayouts.ini`.
 
 `objects` (1.23) names a prefix: the level's instances whose names start with it (guards, animals, items of the mode) are loaded only when this mode runs; a normal race and the other modes leave them out. `aiPace` (1.23) replaces the track's AI speed factor `CoeffCommonOpponents` in this mode, and `aiCatchUp = false` turns off the AI's catch-up to the player. With `checkpoints = false` the level's checkpoint marks on the ground and the arrow over them are hidden too (1.23).
 

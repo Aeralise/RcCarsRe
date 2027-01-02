@@ -44,6 +44,8 @@ typedef struct MODEDEF {
     int nTracks;
     int airTricks;                  /* airTricks = true (API 1.25): Jump held in the air spins a local player's car
                                      * (src\modern\airtrick.c) */
+    int reverseCheckpoints;         /* API 1.32: cp_1, cp_N, ... cp_2, then cp_1 again */
+    char carProfileDir[64];         /* API 1.32: private CarProfiles overlay relative to this mod */
     char owner[260];                /* the mod (modfs's name) and whether it is a zip */
     int ownerZip;
 } MODEDEF;
@@ -74,6 +76,7 @@ int modeTakeLoad(void);             /* 1 once when onModeLoad is due (the race c
 int modeActive(void);               /* a mode runs this race */
 const MODEDEF *modeActiveDef(void);
 int modeNoCheckpoints(void);        /* active with checkpoints = false */
+int modeReverseCheckpoints(void);   /* API 1.32: checkpoints progress in reverse physical order */
 int modeNoLaps(void);
 int modeAirTricks(void);            /* API 1.25: active with airTricks = true (racers.c sets the cars' trick.car) */
 int modeMaxCars(void);              /* racers.c: the cars of the race (6 without a mode) */

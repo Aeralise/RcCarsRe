@@ -10,7 +10,7 @@ oraz przechowywać własne ustawienia i statystyki. Skrypty nie mogą zmieniać 
 wyjątkiem: skrypt trybu gry (rozdział 6, API 1.4) prowadzi zasady własnych wyścigów (na razie w grze jednoosobowej).
 
 Językiem jest [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, licencja MIT, zob.
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ta strona opisuje wersję API **1.31** (`RcCarsRe.exe`). Exe w wersji 0.4.0
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ta strona opisuje wersję API **1.32** we wszystkich kompilacjach. Funkcje wymagające natywnego renderera Direct3D 11 (`rc.addLight`, `rc.objectPose`, `rc.menu3d` i powiązane zdarzenia) są dostępne tylko w kompilacjach z tym rendererem; przed użyciem sprawdź ich obecność. Exe w wersji 0.4.0
 działa tylko na Direct3D 11, bez VR (OpenXR) i Vulkana: uwagi o VR poniżej dotyczą tylko kompilacji z VR.
 
 ## 1. Przegląd
@@ -85,7 +85,7 @@ Zdefiniuj je jako funkcje globalne. Wszystkie są opcjonalne.
 | `onResume()` | (1.1) wyścig toczy się dalej po pauzie |
 | `onChat(name, text)` | (1.1) przyszedł wiersz czatu sieciowego (także twoje własne); `name` = nadawca, `""` dla wierszy serwera i gry. Tylko do odczytu |
 | `onCountdown(n)` | (1.1) odliczanie wyścigu, w tej samej chwili co cyfry i sygnały: `n` = 3, 2, 1 oraz 0 przy GO |
-| `onProfile(event, name)` | (1.29) `event` = `"created"` (na ekranie graczy utworzono nowy profil) lub `"newchampionship"` (potwierdzono „Nowe mistrzostwa” i profil zaczyna od nowa); `name` = nazwa profilu. Po wejściu zmiany w życie; anulowanie nazwy lub odmowa w pytaniu nie daje zdarzenia. Jest w każdej kompilacji, także w tych, w których `rc.version` to `"1.25"`; sprawdzenie: `rc.events and rc.events.onProfile` |
+| `onProfile(event, name)` | (1.29) `event` = `"created"` (na ekranie graczy utworzono nowy profil) lub `"newchampionship"` (potwierdzono „Nowe mistrzostwa” i profil zaczyna od nowa); `name` = nazwa profilu. Po wejściu zmiany w życie; anulowanie nazwy lub odmowa w pytaniu nie daje zdarzenia. Jest w każdej kompilacji, także w tych, w których `rc.version` to `"1.32"`; sprawdzenie: `rc.events and rc.events.onProfile` |
 | `onCareer()` | (1.30) zmienił się bieżący profil lub któraś z wartości `rc.career()`; najwyżej raz na klatkę. Jest w każdej kompilacji, jak `onProfile` |
 
 `car` to numer samochodu, 1 .. `rc.race().cars`. `results` to lista w kolejności miejsc; każdy element ma `car`,
@@ -97,7 +97,7 @@ Zdefiniuj je jako funkcje globalne. Wszystkie są opcjonalne.
 
 | Funkcja | Zwraca |
 |---|---|
-| `rc.version` | wersja API: `"1.31"` w `RcCarsRe.exe`, `"1.25"` w kompilacjach bez natywnego renderera Direct3D 11 (Vulkan / VR, Linux). Brakuje w nich funkcji i zdarzeń z 1.26 i 1.27, a większość pól deszczu i śniegu z 1.28 nic tam nie zmienia; to, co dodały 1.29, 1.30 i 1.31, jest w każdej kompilacji |
+| `rc.version` | wersja API: `"1.32"` we wszystkich kompilacjach. Funkcje wymagające natywnego renderera Direct3D 11 (na przykład `rc.addLight`, `rc.objectPose`, `rc.menu3d`) i powiązane zdarzenia są opcjonalne; przed użyciem sprawdź ich obecność |
 | `rc.events` | (1.29) zdarzenia, które to exe wywołuje, jako zbiór: `{onLoad = true, onLap = true, ...}`, razem ze zdarzeniami trybów gry z rozdziału 6. Zdarzenie, którego nie wywołuje, to `nil`, np. `rc.events.onMenu3dFrame` bez natywnego renderera |
 | `rc.modName` | nazwa moda |
 | `rc.mods()` | (1.31) lista wszystkich modów oraz informacja, czy gra wymaga ponownego uruchomienia (rozdział 6b, „Mod, który sam się wyłącza”) |
@@ -192,6 +192,10 @@ Przeładowanie modów kończy pasek świetlny i efekty spustów skryptu.
 |---|---|
 | `rc.readFile(path)` | bajty pliku jako ciąg albo `nil, komunikat`. Odczytywany jest tylko własny mod skryptu |
 | `rc.readUserFile(suffix)` | (1.2) własny plik gracza `Saves\Mods\<mod>.<suffix>` obok `RcCarsRe.exe` (np. `"controls.ini"`: ustawienia, które przetrwają aktualizacje moda) albo `nil, komunikat`. Tylko ten folder i nazwa samego moda; `suffix`: litery, cyfry, `_ . -` |
+| `rc.recording.start()` | (1.32) rozpoczyna nową rejestrację wszystkich samochodów w bieżącym wyścigu: graczy, SI, duchów i uczestników sieciowych; usuwa poprzednie nagranie i natychmiast zapisuje bieżące położenie jako klatkę zero. Zwraca `true`, jeśli start się powiódł |
+| `rc.recording.stop()` | (1.32) zatrzymuje rejestrację, zachowując dane do zapisania |
+| `rc.recording.status()` | (1.32) `{active, seconds, cars, frames, full}`: stan, czas, liczba nagranych aut, łączna liczba próbek i informacja o niepełnym nagraniu (pominięty uczestnik lub limit klatek/kontaktów) |
+| `rc.recording.save(prefix)` | (1.32) zatrzymuje rejestrację i zapisuje osobny plik `.dat` zgodny z `CarProfiles` / `GhostRecords` dla każdego samochodu w `Saves\Mods\<prefix>_<track>_<driver>_<vehicle>.dat`; zwraca `{saved, {file, name, vehicle, track, racer, car, frames, seconds}, ...}`; `prefix`: 1..32 liter, cyfr, `_` lub `-`. Spacje i znaki niedozwolone w nazwach plików są zamieniane na `_`; powtarzające się nazwy otrzymują sufiks liczbowy |
 | `rc.include(path)` | uruchamia raz plik `.lua` własnego moda i zwraca jego wynik (kolejne wywołania zwracają ten sam wynik), jak `require` |
 
 ### Ustawienia
@@ -359,6 +363,8 @@ rc.registerMode{
   objects = "ctf_",                                 -- (1.23) instancje poziomu o nazwach ctf_... istnieją tylko w tym trybie
   tracks = {"ps2_croco"},                          -- (1.24) dostępny tylko na tych trasach (brak: na każdej)
   airTricks = true,                                -- (1.25) przytrzymanie Jump w powietrzu obraca samochody graczy (salta, beczki, obroty)
+  checkpointOrder = "reverse",                   -- (1.32) cp_1, cp_N, ... cp_2, potem cp_1; domyślnie "forward"
+  carProfiles = "CarProfiles/Reverse",            -- (1.32) prywatny folder CarProfiles tego moda
   aiPace = 0.8, aiCatchUp = false,                  -- (1.23) mnożnik prędkości aut SI (0,5 .. 2) / bez doganiania
 }
 ```
@@ -366,6 +372,12 @@ rc.registerMode{
 `objects` (1.23) podaje przedrostek: instancje poziomu, których nazwy się nim zaczynają (strażnicy, zwierzęta, przedmioty trybu), wczytują się tylko w tym trybie; zwykły wyścig i inne tryby je pomijają. `aiPace` (1.23) zastępuje w tym trybie mnożnik prędkości SI trasy `CoeffCommonOpponents`, a `aiCatchUp = false` wyłącza doganianie gracza przez SI. Przy `checkpoints = false` znaczniki punktów kontrolnych na ziemi i strzałka nad nimi też są ukryte (1.23).
 
 `tracks` (1.24) wymienia trasy, na których tryb jest dostępny: dziesięć tras gry po nazwie (`"beach_1"` .. `"country_4"`) albo id dodanej trasy; na innych trasach wiersz Trybu w Szybkim wyścigu i w lobby sieciowym go pomija, `/mode` go odrzuca, zmiana trasy przywraca wyścig, a wyścig uruchomiony tam mimo to (`RCCARSRE_MODE`, stary wybór) jest zwykłym wyścigiem. Bez `tracks` tryb jest dostępny na każdej trasie.
+
+`checkpointOrder = "reverse"` (1.32) odwraca kolejność przejazdu przez fizyczne punkty kontrolne: najpierw `cp_1` (linia startu/mety), potem `cp_N`, `cp_(N-1)` aż do `cp_2`, a następnie ponownie `cp_1`. `rc.checkpoint(n)` i `onCheckpoint` zachowują oryginalną numerację punktów. Opcja działa tylko przy `checkpoints = true`; zwykły wyścig i inne tryby pozostają bez zmian.
+
+`carProfiles` (1.32) wskazuje prywatny folder CarProfiles wewnątrz moda. Nazwy plików i wybór tras AI nadal pochodzą ze standardowego `aiLayouts.ini`, ale odpowiadające im pliki `.dat` są odczytywane z tego folderu. Jeśli wymaganego pliku brakuje, gra nie podstawia standardowego profilu. Dzięki temu zwykły wyścig nie korzysta z profili trybu.
+
+`rc.recording` (1.32) to rejestrator trajektorii dla skryptów Lua. Skrypt wybiera klawisze, wyświetla `status()` przez `rc.hudText` i wywołuje `save()`. Rejestrowane są wszystkie aktywne samochody w Quick Race, Ghost Race i wyścigach sieciowych. Każdy zapis jest oryginalnym plikiem `.dat` zgodnym z `CarProfiles` / `GhostRecords`; pliki trafiają do `Saves\Mods` i można je ręcznie skopiować do folderu CarProfiles moda.
 
 `airTricks = true` (1.25) daje trybowi triki w powietrzu: dopóki żadne koło samochodu gracza nie dotyka ziemi, przytrzymanie **Jump** obraca go: domyślnie salto w przód, z **Left** / **Right** beczka w tę stronę, z **Back** płaski obrót (w prawo; razem z **Left** w lewo). Obrót w 0,2 s dochodzi do jednego pełnego obrotu na sekundę wokół tej osi samochodu (dodaje się do obrotu, który samochód już ma); przy dotknięciu ziemi sterowanie przestaje działać i dalej działa fizyka. Klawiatura i pad tak samo (sterowanie Jump), gracze 1 i 2; poza takim trybem Jump w powietrzu nic nie robi, jak w oryginale. Punktacja należy do skryptu: `rc.car(i).trick` i `onLanding` podają obroty i lądowanie.
 

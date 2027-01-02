@@ -11,7 +11,7 @@ játék fájljait, egy kivétellel: egy játékmód szkriptje (6. fejezet, API 1
 szabályait (egyelőre egyjátékos módban).
 
 A nyelv a [Lua 5.4](https://www.lua.org/manual/5.4/) (Lua 5.4.9, MIT-licenc, lásd
-[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ez a leírás az API **1.31**-es verziójáé (`RcCarsRe.exe`). A 0.4.0-s exe
+[LUA_LICENSE.txt](LUA_LICENSE.txt)). Ez a leírás az API **1.32**-es verziójáé minden buildben. A natív Direct3D 11 megjelenítőt igénylő függvények (`rc.addLight`, `rc.objectPose`, `rc.menu3d` és kapcsolódó események) csak ezzel a megjelenítővel fordított buildekben érhetők el; használat előtt ellenőrizd a jelenlétüket. A 0.4.0-s exe
 csak Direct3D 11-es, VR (OpenXR) és Vulkan nélkül: a lenti VR-megjegyzések csak a VR-t tartalmazó buildekre vonatkoznak.
 
 ## 1. Áttekintés
@@ -88,7 +88,7 @@ Ezeket globális függvényként kell megadni. Mind elhagyható.
 | `onResume()` | (1.1) a verseny folytatódik a szünet után |
 | `onChat(name, text)` | (1.1) hálózati chatsor érkezett (a saját soraid is); `name` = a küldő, szerver- és játéksoroknál `""`. Csak olvasható |
 | `onCountdown(n)` | (1.1) a verseny visszaszámlálása, a számokkal és a sípszóval egy pillanatban: `n` = 3, 2, 1, és 0 a GO-nál |
-| `onProfile(event, name)` | (1.29) `event` = `"created"` (a játékosképernyőn új profil készült) vagy `"newchampionship"` (az „Új bajnokság” megerősítése után a profil elölről indul); `name` = a profil neve. A változás életbe lépése után fut; megszakított névbevitelnél vagy elutasított kérdésnél nincs esemény. Minden buildben megvan, azokban is, amelyekben az `rc.version` `"1.25"`; ellenőrzés: `rc.events and rc.events.onProfile` |
+| `onProfile(event, name)` | (1.29) `event` = `"created"` (a játékosképernyőn új profil készült) vagy `"newchampionship"` (az „Új bajnokság” megerősítése után a profil elölről indul); `name` = a profil neve. A változás életbe lépése után fut; megszakított névbevitelnél vagy elutasított kérdésnél nincs esemény. Minden buildben megvan, azokban is, amelyekben az `rc.version` `"1.32"`; ellenőrzés: `rc.events and rc.events.onProfile` |
 | `onCareer()` | (1.30) megváltozott az aktuális profil vagy az `rc.career()` valamelyik értéke; képkockánként legfeljebb egyszer. Minden buildben megvan, mint az `onProfile` |
 
 A `car` az autó sorszáma, 1 .. `rc.race().cars`. A `results` helyezési sorrendű lista; minden eleme: `car`,
@@ -100,7 +100,7 @@ A `car` az autó sorszáma, 1 .. `rc.race().cars`. A `results` helyezési sorren
 
 | Függvény | Visszaad |
 |---|---|
-| `rc.version` | az API verziója: `"1.31"` az `RcCarsRe.exe`-ben, `"1.25"` a natív Direct3D 11 megjelenítő nélküli buildekben (Vulkan / VR, Linux). Ezekből hiányoznak az 1.26 és az 1.27 függvényei és eseményei, és az 1.28 eső- és hómezőinek többsége nem hat bennük; amit az 1.29, az 1.30 és az 1.31 hozott, az minden buildben megvan |
+| `rc.version` | az API verziója: `"1.32"` minden buildben. A natív Direct3D 11 megjelenítőt igénylő függvények (például `rc.addLight`, `rc.objectPose`, `rc.menu3d`) és a hozzájuk tartozó események nem minden buildben érhetők el; használat előtt ellenőrizd a jelenlétüket |
 | `rc.events` | (1.29) az exe által hívott események halmazként: `{onLoad = true, onLap = true, ...}`, a 6. fejezet játékmód-eseményeivel együtt. Amit nem hív, az `nil`, például a natív megjelenítő nélkül az `rc.events.onMenu3dFrame` |
 | `rc.modName` | a mod neve |
 | `rc.mods()` | (1.31) az összes mod listája, és hogy kell-e újraindítani a játékot (6b. fejezet, „Magát kikapcsoló mod”) |
@@ -197,6 +197,10 @@ A modok újratöltése megszünteti a szkript fénysávját és ravaszhatásait.
 |---|---|
 | `rc.readFile(path)` | a fájl bájtjai szövegként, vagy `nil, üzenet`. Csak a szkript saját modja olvasható |
 | `rc.readUserFile(suffix)` | (1.2) a játékos saját fájlja, `Saves\Mods\<mod>.<suffix>` a `RcCarsRe.exe` mellett (például `"controls.ini"`: a mod frissítéseit túlélő beállítások), vagy `nil, üzenet`. Csak ez a mappa és a mod saját neve; `suffix`: betűk, számjegyek, `_ . -` |
+| `rc.recording.start()` | (1.32) új felvételt indít az aktuális verseny összes autójáról: játékosok, AI-k, szellemek és hálózati résztvevők; törli az előző felvételt, és azonnal elmenti az aktuális helyzetet nulla időpontú első képkockaként. Siker esetén `true` |
+| `rc.recording.stop()` | (1.32) leállítja a felvételt, de a mentéshez megtartja az adatokat |
+| `rc.recording.status()` | (1.32) `{active, seconds, cars, frames, full}`: állapot, időtartam, rögzített autók száma, összes minta és figyelmeztetés a hiányos felvételre (kimaradt résztvevő vagy megtelt képkocka-/kontaktus-puffer) |
+| `rc.recording.save(prefix)` | (1.32) leállítja a felvételt, és minden autóhoz külön, `CarProfiles` / `GhostRecords` kompatibilis `.dat` fájlt ír a `Saves\Mods\<prefix>_<track>_<driver>_<vehicle>.dat` helyre; eredmény: `{saved, {file, name, vehicle, track, racer, car, frames, seconds}, ...}`; `prefix`: 1..32 betű, számjegy, `_` vagy `-`. A szóközök és fájlnévben tiltott karakterek `_` karakterre változnak; azonos nevek numerikus utótagot kapnak |
 | `rc.include(path)` | a saját mod egy `.lua` fájlját egyszer lefuttatja és visszaadja az eredményét (a későbbi hívások ugyanazt adják), mint a `require` |
 
 ### Beállítások
@@ -363,6 +367,8 @@ rc.registerMode{
   objects = "ctf_",                                 -- (1.23) a pálya ctf_... nevű példányai csak ebben a módban léteznek
   tracks = {"ps2_croco"},                          -- (1.24) csak ezeken a pályákon választható (nincs: mindegyiken)
   airTricks = true,                                -- (1.25) a levegőben a Jump nyomva tartása forgatja a játékosok autóit (szaltó, orsó, pörgés)
+  checkpointOrder = "reverse",                   -- (1.32) cp_1, cp_N, ... cp_2, majd cp_1; alapértelmezés: "forward"
+  carProfiles = "CarProfiles/Reverse",            -- (1.32) a mod saját CarProfiles mappája
   aiPace = 0.8, aiCatchUp = false,                  -- (1.23) az AI autók sebességszorzója (0,5 .. 2) / nincs felzárkóztatás
 }
 ```
@@ -370,6 +376,12 @@ rc.registerMode{
 Az `objects` (1.23) egy névelőtagot ad meg: a pálya azon példányai, amelyek neve így kezdődik (a mód őrei, állatai, tárgyai), csak e mód futásakor töltődnek be; a normál verseny és a többi mód kihagyja őket. Az `aiPace` (1.23) ebben a módban a pálya AI-sebességszorzóját (`CoeffCommonOpponents`) váltja fel, az `aiCatchUp = false` pedig kikapcsolja az AI felzárkózását a játékoshoz. `checkpoints = false` mellett a pálya földi checkpoint-jelei és a felettük lévő nyíl is rejtve maradnak (1.23).
 
 A `tracks` (1.24) felsorolja a pályákat, amelyeken a mód választható: a játék tíz pályája névvel (`"beach_1"` .. `"country_4"`) vagy egy hozzáadott pálya azonosítója; más pályán a Quick race és a hálózati lobby Mód sora nem kínálja, a `/mode` elutasítja, pályaváltáskor a játék visszaáll versenyre, és ha mégis ott indul (`RCCARSRE_MODE`, egy régi választás), sima verseny lesz. `tracks` nélkül minden pályán választható.
+
+A `checkpointOrder = "reverse"` (1.32) megfordítja a fizikai ellenőrzőpontok sorrendjét: először `cp_1` (a rajt/célvonal), utána `cp_N`, `cp_(N-1)` egészen `cp_2`-ig, majd újra `cp_1`. Az `rc.checkpoint(n)` és az `onCheckpoint` továbbra is a pálya eredeti, fizikai számozását használja. A beállítás csak `checkpoints = true` mellett érvényes; a normál verseny és a többi mód változatlan.
+
+A `carProfiles` (1.32) a modon belüli saját CarProfiles mappát jelöli ki. A fájlnevek és az AI-útvonalak kiválasztása továbbra is a szabványos `aiLayouts.ini` alapján történik, de a hozzájuk tartozó `.dat` fájlokat ebből a mappából olvassa a játék. Hiányzó fájl esetén nem helyettesíti azt a normál játék profiljával, így a normál verseny profiljai nem változnak.
+
+Az `rc.recording` (1.32) Lua-szkriptek számára készült útvonalrögzítő. A szkript választja ki a billentyűket, a `status()` adatait a `rc.hudText` segítségével jeleníti meg, és a `save()` függvénnyel ment. A Quick Race, Ghost Race és hálózati verseny összes aktív autóját rögzíti. Minden résztvevőhöz külön, az eredeti `CarProfiles` / `GhostRecords` formátummal kompatibilis `.dat` fájl készül a `Saves\Mods` mappában.
 
 Az `airTricks = true` (1.25) légi trükköket ad a módnak: amíg egy játékos autójának egyik kereke sem ér földet, a **Jump** (ugrás) nyomva tartása forgatja: alapból előre szaltó, **Left** / **Right** mellett orsó arra, **Back** mellett lapos pörgés (jobbra; **Left**-tel együtt balra). A forgás 0,2 s alatt éri el a másodpercenkénti egy teljes fordulatot az autó azon tengelye körül (hozzáadódik a meglévő forgáshoz); földetéréskor a bemenet megszűnik, és a fizika viszi tovább. Billentyűzettel és kontrollerrel egyaránt (a Jump vezérlő), az 1. és 2. játékosnak; más módban a Jump a levegőben semmit sem tesz, mint az eredetiben. A pontozás a szkripté: az `rc.car(i).trick` és az `onLanding` adja a fordulatokat és a landolást.
 

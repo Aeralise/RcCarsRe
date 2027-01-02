@@ -14,6 +14,10 @@ void luaModsFrame(float dt);
 void luaModsDraw(void);
 /* gminit.c: at the exit (the states closed, their textures and one-shot sounds freed) */
 void luaModsTerm(void);
+
+/* API 1.32: load a relative CarProfiles filename through the active mode's private folder. Returns 0 when no
+ * scoped folder is active, 1 when data was loaded, -1 when a scoped file is missing (no normal-profile fallback). */
+int luaModeCarProfileRead(const char *relativePath, unsigned char **data, unsigned *size);
 /* modreload.c (the Mods screen's live Apply): every state closed, the scripts of the new mod set loaded; the count */
 int luaModsReload(void);
 
